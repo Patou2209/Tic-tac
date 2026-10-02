@@ -4,34 +4,28 @@ import '../theme/app_theme.dart';
 
 class AdCard extends StatefulWidget {
   final AdModel ad;
-  final bool isHorizontal;
-
-  const AdCard({super.key, required this.ad, this.isHorizontal = false});
+  const AdCard({super.key, required this.ad});
 
   @override
   State<AdCard> createState() => _AdCardState();
 }
 
 class _AdCardState extends State<AdCard> {
-  bool _isFavorite = false;
+  bool _fav = false;
 
   @override
   Widget build(BuildContext context) {
-    if (widget.isHorizontal) {
-      return _buildHorizontalCard();
-    }
-    return _buildVerticalCard();
-  }
-
-  Widget _buildVerticalCard() {
     return Card(
       clipBehavior: Clip.hardEdge,
+      elevation: 1.5,
+      shadowColor: Colors.black.withValues(alpha: 0.07),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       child: InkWell(
         onTap: () {},
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Image section
+            // ── Image ─────────────────────────────────────────────────────
             Stack(
               children: [
                 AspectRatio(
@@ -39,118 +33,153 @@ class _AdCardState extends State<AdCard> {
                   child: Image.network(
                     widget.ad.imageUrl,
                     fit: BoxFit.cover,
+                    loadingBuilder: (_, child, progress) {
+                      if (progress == null) return child;
+                      return Container(
+                        color: const Color(0xFFF0F0F0),
+                        child: const Center(
+                          child: SizedBox(
+                            width: 22,
+                            height: 22,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: AppColors.primaryGreen,
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                     errorBuilder: (_, __, ___) => Container(
-                      color: AppColors.divider,
-                      child: const Icon(Icons.image, color: AppColors.textLight, size: 40),
+                      color: const Color(0xFFF0F0F0),
+                      child: const Center(
+                        child: Icon(Icons.image_not_supported_outlined,
+                            color: AppColors.textLight, size: 32),
+                      ),
                     ),
                   ),
                 ),
-                // Badges overlay
+                // badges — top-left
                 Positioned(
-                  top: 8,
-                  left: 8,
+                  top: 7,
+                  left: 7,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (widget.ad.isTopAd) _buildBadge('TOP', AppColors.badgeTopAd),
+                      if (widget.ad.isTopAd)
+                        _Badge('TOP', AppColors.badgeTopAd),
                       if (widget.ad.isUrgent) ...[
-                        const SizedBox(height: 4),
-                        _buildBadge('URGENT', AppColors.badgeUrgent),
+                        const SizedBox(height: 3),
+                        _Badge('URGENT', AppColors.badgeUrgent),
                       ],
                       if (widget.ad.isAvailableOnline) ...[
-                        const SizedBox(height: 4),
-                        _buildBadge('EN LIGNE', AppColors.badgeOnline),
+                        const SizedBox(height: 3),
+                        _Badge('EN LIGNE', AppColors.badgeOnline),
                       ],
                     ],
                   ),
                 ),
-                // Favorite button
+                // fav — top-right
                 Positioned(
-                  top: 6,
-                  right: 6,
+                  top: 5,
+                  right: 5,
                   child: GestureDetector(
-                    onTap: () => setState(() => _isFavorite = !_isFavorite),
+                    onTap: () => setState(() => _fav = !_fav),
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.9),
+                        color: Colors.white.withValues(alpha: 0.88),
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.15),
+                            color: Colors.black.withValues(alpha: 0.12),
                             blurRadius: 4,
                           ),
                         ],
                       ),
                       child: Icon(
-                        _isFavorite ? Icons.favorite : Icons.favorite_border,
-                        color: _isFavorite ? Colors.red : AppColors.textSecondary,
-                        size: 18,
+                        _fav
+                            ? Icons.favorite_rounded
+                            : Icons.favorite_border_rounded,
+                        color: _fav ? Colors.red : AppColors.textLight,
+                        size: 17,
                       ),
                     ),
                   ),
                 ),
               ],
             ),
-            // Content section
+
+            // ── Content ───────────────────────────────────────────────────
             Padding(
-              padding: const EdgeInsets.all(10),
+              padding: const EdgeInsets.fromLTRB(9, 8, 9, 9),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // title
                   Text(
                     widget.ad.title,
                     style: const TextStyle(
-                      fontSize: 13,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w600,
                       color: AppColors.textPrimary,
-                      height: 1.3,
+                      height: 1.35,
                     ),
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 5),
+                  // price
                   Text(
                     widget.ad.priceDisplay,
                     style: const TextStyle(
                       fontSize: 15,
-                      fontWeight: FontWeight.w800,
+                      fontWeight: FontWeight.w900,
                       color: AppColors.primaryGreen,
+                      letterSpacing: -0.3,
                     ),
                   ),
                   const SizedBox(height: 6),
+                  // location row
                   Row(
                     children: [
-                      const Icon(Icons.location_on_outlined, size: 12, color: AppColors.textLight),
+                      const Icon(Icons.location_on_outlined,
+                          size: 11, color: AppColors.textLight),
                       const SizedBox(width: 2),
                       Expanded(
                         child: Text(
                           widget.ad.location,
-                          style: const TextStyle(fontSize: 11, color: AppColors.textLight),
+                          style: const TextStyle(
+                              fontSize: 11, color: AppColors.textLight),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                     ],
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 3),
+                  // time + verified row
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        widget.ad.timeAgo,
-                        style: const TextStyle(fontSize: 11, color: AppColors.textLight),
-                      ),
+                      Row(children: [
+                        const Icon(Icons.access_time_outlined,
+                            size: 11, color: AppColors.textLight),
+                        const SizedBox(width: 3),
+                        Text(widget.ad.timeAgo,
+                            style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textLight)),
+                      ]),
                       if (widget.ad.isVerified)
-                        Row(
-                          children: [
-                            const Icon(Icons.verified, size: 12, color: AppColors.badgeVerified),
-                            const SizedBox(width: 2),
-                            const Text(
-                              'Vérifié',
-                              style: TextStyle(fontSize: 11, color: AppColors.badgeVerified, fontWeight: FontWeight.w600),
-                            ),
-                          ],
-                        ),
+                        Row(children: const [
+                          Icon(Icons.verified_rounded,
+                              size: 13, color: AppColors.badgeVerified),
+                          SizedBox(width: 2),
+                          Text('Vérifié',
+                              style: TextStyle(
+                                  fontSize: 11,
+                                  color: AppColors.badgeVerified,
+                                  fontWeight: FontWeight.w600)),
+                        ]),
                     ],
                   ),
                 ],
@@ -161,128 +190,36 @@ class _AdCardState extends State<AdCard> {
       ),
     );
   }
+}
 
-  Widget _buildHorizontalCard() {
-    return Card(
-      clipBehavior: Clip.hardEdge,
-      child: InkWell(
-        onTap: () {},
-        child: SizedBox(
-          height: 110,
-          child: Row(
-            children: [
-              // Image
-              Stack(
-                children: [
-                  SizedBox(
-                    width: 110,
-                    height: 110,
-                    child: Image.network(
-                      widget.ad.imageUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => Container(
-                        color: AppColors.divider,
-                        child: const Icon(Icons.image, color: AppColors.textLight),
-                      ),
-                    ),
-                  ),
-                  if (widget.ad.isUrgent)
-                    Positioned(
-                      top: 6,
-                      left: 0,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                        color: AppColors.badgeUrgent,
-                        child: const Text(
-                          'URGENT',
-                          style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w800),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              // Content
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        widget.ad.title,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600,
-                          color: AppColors.textPrimary,
-                        ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.ad.priceDisplay,
-                            style: const TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.primaryGreen,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Row(
-                            children: [
-                              const Icon(Icons.location_on_outlined, size: 12, color: AppColors.textLight),
-                              const SizedBox(width: 2),
-                              Expanded(
-                                child: Text(
-                                  '${widget.ad.location} · ${widget.ad.timeAgo}',
-                                  style: const TextStyle(fontSize: 11, color: AppColors.textLight),
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // Favorite
-              Padding(
-                padding: const EdgeInsets.all(8),
-                child: GestureDetector(
-                  onTap: () => setState(() => _isFavorite = !_isFavorite),
-                  child: Icon(
-                    _isFavorite ? Icons.favorite : Icons.favorite_border,
-                    color: _isFavorite ? Colors.red : AppColors.textLight,
-                    size: 20,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+// ── tiny badge ─────────────────────────────────────────────────────
+class _Badge extends StatelessWidget {
+  final String label;
+  final Color color;
+  const _Badge(this.label, this.color);
 
-  Widget _buildBadge(String label, Color color) {
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
       decoration: BoxDecoration(
         color: color,
         borderRadius: BorderRadius.circular(4),
+        boxShadow: [
+          BoxShadow(
+            color: color.withValues(alpha: 0.4),
+            blurRadius: 4,
+            offset: const Offset(0, 1),
+          ),
+        ],
       ),
       child: Text(
         label,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 10,
+          fontSize: 9.5,
           fontWeight: FontWeight.w800,
-          letterSpacing: 0.5,
+          letterSpacing: 0.4,
         ),
       ),
     );

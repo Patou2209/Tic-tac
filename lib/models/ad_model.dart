@@ -14,6 +14,7 @@ class AdModel {
   final bool isTopAd;
   final bool isVerified;
   final bool isAvailableOnline;
+  final String sellerName;
 
   const AdModel({
     required this.id,
@@ -29,13 +30,21 @@ class AdModel {
     this.isTopAd = false,
     this.isVerified = false,
     this.isAvailableOnline = false,
+    this.sellerName = '',
   });
 
   String get priceDisplay {
     if (isFree) return 'Gratuit';
-    if (isNegotiable) return 'Négociable';
-    if (price != null) return '${price!.toStringAsFixed(0)} FCFA';
-    return 'Prix non indiqué';
+    if (isNegotiable) return 'À négocier';
+    if (price != null) {
+      // Format: 1.500.000 FC
+      final formatted = price!.toInt().toString().replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+        (m) => '${m[1]}.',
+      );
+      return '$formatted FC';
+    }
+    return 'Prix non précisé';
   }
 }
 
@@ -55,123 +64,200 @@ class CategoryModel {
   });
 }
 
-// Sample data — all icons are native Material/Flutter IconData
-final List<CategoryModel> sampleCategories = [
-  const CategoryModel(id: 'auto',       name: 'Véhicules',       icon: Icons.directions_car,       count: 12450, colorValue: 0xFF1565C0),
-  const CategoryModel(id: 'property',   name: 'Immobilier',      icon: Icons.home_work,             count: 8320,  colorValue: 0xFF6A1B9A),
-  const CategoryModel(id: 'jobs',       name: 'Emploi',          icon: Icons.work_outline,          count: 5640,  colorValue: 0xFF00838F),
-  const CategoryModel(id: 'electronics',name: 'Électronique',    icon: Icons.devices,               count: 9870,  colorValue: 0xFF1B5E20),
-  const CategoryModel(id: 'home',       name: 'Maison & Jardin', icon: Icons.chair_outlined,        count: 7230,  colorValue: 0xFFE65100),
-  const CategoryModel(id: 'fashion',    name: 'Mode',            icon: Icons.checkroom,             count: 11200, colorValue: 0xFFAD1457),
-  const CategoryModel(id: 'pets',       name: 'Animaux',         icon: Icons.pets,                  count: 3450,  colorValue: 0xFF4E342E),
-  const CategoryModel(id: 'sports',     name: 'Sports & Loisirs',icon: Icons.sports_soccer,         count: 4560,  colorValue: 0xFF558B2F),
-  const CategoryModel(id: 'baby',       name: 'Bébé & Enfant',   icon: Icons.child_care,            count: 2890,  colorValue: 0xFF0277BD),
-  const CategoryModel(id: 'services',   name: 'Services',        icon: Icons.handyman,              count: 6780,  colorValue: 0xFF37474F),
+// ─── Villes RDC ────────────────────────────────────────────────────────────────
+const String kDefaultCountry = 'RD Congo';
+const String kDefaultCity    = 'Kinshasa';
+
+const List<Map<String, dynamic>> rdcProvinces = [
+  {
+    'province': 'Kinshasa',
+    'villes': ['Kinshasa', 'Ngaliema', 'Gombe', 'Limete', 'Ndjili', 'Kasa-Vubu', 'Barumbu', 'Masina'],
+  },
+  {
+    'province': 'Kongo-Central',
+    'villes': ['Matadi', 'Boma', 'Moanda', 'Mbanza-Ngungu'],
+  },
+  {
+    'province': 'Lualaba',
+    'villes': ['Kolwezi', 'Likasi', 'Fungurume'],
+  },
+  {
+    'province': 'Haut-Katanga',
+    'villes': ['Lubumbashi', 'Kipushi', 'Sakania'],
+  },
+  {
+    'province': 'Kasaï-Central',
+    'villes': ['Kananga', 'Tshikapa'],
+  },
+  {
+    'province': 'Nord-Kivu',
+    'villes': ['Goma', 'Butembo', 'Beni'],
+  },
+  {
+    'province': 'Sud-Kivu',
+    'villes': ['Bukavu', 'Uvira', 'Baraka'],
+  },
+  {
+    'province': 'Maniema',
+    'villes': ['Kindu'],
+  },
+  {
+    'province': 'Équateur',
+    'villes': ['Mbandaka'],
+  },
 ];
 
+// Toutes les villes à plat pour le dropdown simple
+const List<String> rdcCities = [
+  'Kinshasa',
+  'Gombe (Kinshasa)',
+  'Ngaliema (Kinshasa)',
+  'Limete (Kinshasa)',
+  'Ndjili (Kinshasa)',
+  'Masina (Kinshasa)',
+  'Kasa-Vubu (Kinshasa)',
+  'Lubumbashi',
+  'Goma',
+  'Bukavu',
+  'Matadi',
+  'Kolwezi',
+  'Kananga',
+  'Butembo',
+  'Boma',
+  'Likasi',
+  'Kindu',
+  'Mbandaka',
+];
+
+// ─── Catégories ────────────────────────────────────────────────────────────────
+final List<CategoryModel> sampleCategories = [
+  const CategoryModel(id: 'auto',        name: 'Véhicules',        icon: Icons.directions_car,   count: 3240,  colorValue: 0xFF1565C0),
+  const CategoryModel(id: 'property',    name: 'Immobilier',       icon: Icons.home_work,         count: 2180,  colorValue: 0xFF6A1B9A),
+  const CategoryModel(id: 'jobs',        name: 'Emploi',           icon: Icons.work_outline,      count: 1560,  colorValue: 0xFF00838F),
+  const CategoryModel(id: 'electronics', name: 'Électronique',     icon: Icons.devices,           count: 4870,  colorValue: 0xFF1B5E20),
+  const CategoryModel(id: 'home',        name: 'Maison & Jardin',  icon: Icons.chair_outlined,    count: 2130,  colorValue: 0xFFE65100),
+  const CategoryModel(id: 'fashion',     name: 'Mode',             icon: Icons.checkroom,         count: 3200,  colorValue: 0xFFAD1457),
+  const CategoryModel(id: 'pets',        name: 'Animaux',          icon: Icons.pets,              count: 640,   colorValue: 0xFF4E342E),
+  const CategoryModel(id: 'sports',      name: 'Sports & Loisirs', icon: Icons.sports_soccer,     count: 980,   colorValue: 0xFF558B2F),
+  const CategoryModel(id: 'baby',        name: 'Bébé & Enfant',   icon: Icons.child_care,        count: 870,   colorValue: 0xFF0277BD),
+  const CategoryModel(id: 'services',    name: 'Services',         icon: Icons.handyman,          count: 2780,  colorValue: 0xFF37474F),
+];
+
+// ─── Annonces en vedette — réalistes RDC ───────────────────────────────────────
 final List<AdModel> sampleFeaturedAds = [
   AdModel(
-    id: '1',
-    title: 'Toyota Corolla 2020 - Très bon état',
-    price: 8500000,
-    location: 'Abidjan, Cocody',
-    timeAgo: 'il y a 2h',
-    imageUrl: 'https://images.unsplash.com/photo-1549924231-f129b911e442?w=400&q=80',
+    id: 'f1',
+    title: 'Toyota Land Cruiser V8 2018 — Bien entretenu',
+    price: 42000000,
+    location: 'Kinshasa, Ngaliema',
+    timeAgo: 'il y a 3h',
+    imageUrl: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=500&q=80',
     category: 'Véhicules',
     isTopAd: true,
     isVerified: true,
+    sellerName: 'Jean-Pierre M.',
   ),
   AdModel(
-    id: '2',
-    title: 'iPhone 15 Pro Max 256GB - Neuf scellé',
-    price: 750000,
-    location: 'Abidjan, Plateau',
+    id: 'f2',
+    title: 'iPhone 14 Pro 128GB — Neuf, boîte scellée',
+    price: 1850000,
+    location: 'Kinshasa, Gombe',
     timeAgo: 'il y a 5h',
-    imageUrl: 'https://images.unsplash.com/photo-1695048133142-1a20484d2569?w=400&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1678685888221-cda773a3dcdb?w=500&q=80',
     category: 'Électronique',
     isTopAd: true,
+    sellerName: 'TechShop Kinshasa',
   ),
   AdModel(
-    id: '3',
-    title: 'Villa F5 avec piscine à vendre - Angré',
-    price: 85000000,
-    location: 'Abidjan, Angré',
+    id: 'f3',
+    title: 'Villa 5 chambres à vendre — Ma Campagne',
+    price: 280000000,
+    location: 'Kinshasa, Ma Campagne',
     timeAgo: 'il y a 1j',
-    imageUrl: 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?w=400&q=80',
+    imageUrl: 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=500&q=80',
     category: 'Immobilier',
     isTopAd: true,
     isVerified: true,
+    sellerName: 'Immo Congo',
   ),
   AdModel(
-    id: '4',
-    title: 'Samsung Galaxy S24 Ultra - 512GB',
-    price: 620000,
-    location: 'Abidjan, Marcory',
-    timeAgo: 'il y a 3h',
-    imageUrl: 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=400&q=80',
+    id: 'f4',
+    title: 'Samsung Galaxy S23 — 256GB, état impeccable',
+    price: 1200000,
+    location: 'Lubumbashi, Centre',
+    timeAgo: 'il y a 2h',
+    imageUrl: 'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=500&q=80',
     category: 'Électronique',
+    sellerName: 'Patrick K.',
   ),
 ];
 
+// ─── Annonces récentes — réalistes RDC ────────────────────────────────────────
 final List<AdModel> sampleRecentAds = [
   AdModel(
-    id: '5',
-    title: 'Canapé 3 places en tissu - Excellent état',
-    price: 120000,
-    location: 'Abidjan, Yopougon',
-    timeAgo: 'il y a 30min',
+    id: 'r1',
+    title: 'Salon complet 7 places — Cuir, très bon état',
+    price: 450000,
+    location: 'Kinshasa, Limete',
+    timeAgo: 'il y a 20min',
     imageUrl: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=400&q=80',
     category: 'Maison & Jardin',
     isUrgent: true,
+    sellerName: 'Astrid N.',
   ),
   AdModel(
-    id: '6',
-    title: 'Robe de soirée dorée - Taille 38',
-    price: 35000,
-    location: 'Abidjan, Riviera',
-    timeAgo: 'il y a 1h',
-    imageUrl: 'https://images.unsplash.com/photo-1595777457583-95e059d581b8?w=400&q=80',
+    id: 'r2',
+    title: 'Robe wax de soirée — Taille 42, neuve',
+    price: 85000,
+    location: 'Kinshasa, Kasa-Vubu',
+    timeAgo: 'il y a 45min',
+    imageUrl: 'https://images.unsplash.com/photo-1594938298603-c8148c4b4fb8?w=400&q=80',
     category: 'Mode',
+    sellerName: 'Marie-Louise B.',
   ),
   AdModel(
-    id: '7',
-    title: 'Chiot Labrador 2 mois - Vacciné',
-    price: 150000,
-    location: 'Abidjan, Cocody',
-    timeAgo: 'il y a 2h',
-    imageUrl: 'https://images.unsplash.com/photo-1586671267731-da2cf3ceeb80?w=400&q=80',
+    id: 'r3',
+    title: 'Berger Allemand 3 mois — Vacciné, vermifugé',
+    price: 300000,
+    location: 'Kinshasa, Ngaliema',
+    timeAgo: 'il y a 1h',
+    imageUrl: 'https://images.unsplash.com/photo-1605568427561-40dd23c2acea?w=400&q=80',
     category: 'Animaux',
     isVerified: true,
+    sellerName: 'Christian L.',
   ),
   AdModel(
-    id: '8',
-    title: 'Développeur Flutter senior - CDI',
-    price: 800000,
-    location: 'Abidjan, Plateau',
-    timeAgo: 'il y a 4h',
-    imageUrl: 'https://images.unsplash.com/photo-1498050108023-c5249f4df085?w=400&q=80',
+    id: 'r4',
+    title: 'Comptable senior recherché — CDI, Gombe',
+    price: 1500000,
+    location: 'Kinshasa, Gombe',
+    timeAgo: 'il y a 2h',
+    imageUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=400&q=80',
     category: 'Emploi',
     isAvailableOnline: true,
+    sellerName: 'Cabinet RH Congo',
   ),
   AdModel(
-    id: '9',
-    title: 'Vélo VTT Shimano 21 vitesses - Adulte',
-    price: 85000,
-    location: 'Bouaké, Centre',
-    timeAgo: 'il y a 6h',
-    imageUrl: 'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=400&q=80',
-    category: 'Sports & Loisirs',
+    id: 'r5',
+    title: 'Génératrice 10 KVA — Honda, peu utilisée',
+    price: 3200000,
+    location: 'Kinshasa, Masina',
+    timeAgo: 'il y a 3h',
+    imageUrl: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=400&q=80',
+    category: 'Maison & Jardin',
     isUrgent: true,
+    sellerName: 'Électro Market',
   ),
   AdModel(
-    id: '10',
-    title: 'MacBook Pro M3 14" - 512GB SSD',
-    price: 1250000,
-    location: 'Abidjan, Zone 4',
-    timeAgo: 'il y a 8h',
+    id: 'r6',
+    title: 'MacBook Air M2 — 256GB, comme neuf',
+    price: 2800000,
+    location: 'Goma, Centre',
+    timeAgo: 'il y a 5h',
     imageUrl: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=400&q=80',
     category: 'Électronique',
     isTopAd: true,
     isVerified: true,
+    sellerName: 'Digital Goma',
   ),
 ];

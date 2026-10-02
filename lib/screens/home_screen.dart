@@ -15,41 +15,44 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   int _currentBannerIndex = 0;
   int _bottomNavIndex = 0;
+  final PageController _pageController = PageController();
   final ScrollController _scrollController = ScrollController();
-  bool _showStickySearch = false;
+  bool _showCompactSearch = false;
 
-  final List<Map<String, dynamic>> _banners = [
-    {
-      'title': 'Vendez & Achetez\nFacilement',
-      'subtitle': 'Plus de 360 000 annonces actives',
-      'bg': const Color(0xFF0E6B2D),
-      'accent': const Color(0xFFFF5733),
-      'icon': Icons.storefront,
-    },
-    {
-      'title': 'Annonces Urgentes\nPrix Mini',
-      'subtitle': 'Bonnes affaires à saisir rapidement',
-      'bg': const Color(0xFF1565C0),
-      'accent': const Color(0xFFFFB300),
-      'icon': Icons.flash_on,
-    },
-    {
-      'title': 'Vendeurs Vérifiés\nTransactions Sûres',
-      'subtitle': 'Badge vérifié pour votre sécurité',
-      'bg': const Color(0xFF4A148C),
-      'accent': const Color(0xFF00E5FF),
-      'icon': Icons.verified_user,
-    },
+  final List<_BannerData> _banners = const [
+    _BannerData(
+      title: 'Achetez & Vendez\nen RD Congo',
+      subtitle: '26 000+ annonces actives aujourd\'hui',
+      accent: Color(0xFFFF5733),
+      icon: Icons.storefront_outlined,
+      bgFrom: Color(0xFF0E6B2D),
+      bgTo: Color(0xFF085B24),
+    ),
+    _BannerData(
+      title: 'Bonnes affaires\nprès de chez vous',
+      subtitle: 'Kinshasa · Lubumbashi · Goma · +',
+      accent: Color(0xFFFFB300),
+      icon: Icons.local_offer_outlined,
+      bgFrom: Color(0xFF1565C0),
+      bgTo: Color(0xFF0D47A1),
+    ),
+    _BannerData(
+      title: 'Vendeurs vérifiés,\ntransactions sûres',
+      subtitle: 'Badge vérifié et paiement sécurisé',
+      accent: Color(0xFF26C6DA),
+      icon: Icons.verified_outlined,
+      bgFrom: Color(0xFF4A148C),
+      bgTo: Color(0xFF38006B),
+    ),
   ];
 
   @override
   void initState() {
     super.initState();
     _scrollController.addListener(() {
-      if (_scrollController.offset > 180 && !_showStickySearch) {
-        setState(() => _showStickySearch = true);
-      } else if (_scrollController.offset <= 180 && _showStickySearch) {
-        setState(() => _showStickySearch = false);
+      final show = _scrollController.offset > 170;
+      if (show != _showCompactSearch) {
+        setState(() => _showCompactSearch = show);
       }
     });
   }
@@ -57,9 +60,13 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _scrollController.dispose();
+    _pageController.dispose();
     super.dispose();
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  //  ROOT
+  // ═══════════════════════════════════════════════════════════════
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -68,164 +75,132 @@ class _HomeScreenState extends State<HomeScreen> {
         bottom: false,
         child: NestedScrollView(
           controller: _scrollController,
-          headerSliverBuilder: (context, innerBoxIsScrolled) {
-            return [
-              SliverAppBar(
-                pinned: true,
-                floating: true,
-                expandedHeight: 0,
-                collapsedHeight: 56,
-                backgroundColor: AppColors.primaryGreen,
-                elevation: 0,
-                title: _buildAppBarContent(innerBoxIsScrolled),
-                actions: _buildAppBarActions(),
-              ),
-            ];
-          },
+          headerSliverBuilder: (context, innerBoxIsScrolled) => [
+            SliverAppBar(
+              pinned: true,
+              floating: true,
+              snap: true,
+              expandedHeight: 0,
+              collapsedHeight: 58,
+              backgroundColor: AppColors.primaryGreen,
+              surfaceTintColor: Colors.transparent,
+              shadowColor: Colors.black.withValues(alpha: 0.2),
+              elevation: innerBoxIsScrolled ? 4 : 0,
+              title: _AppBarTitle(showSearch: _showCompactSearch),
+              titleSpacing: 12,
+              actions: [
+                IconButton(
+                  tooltip: 'Notifications',
+                  icon: Stack(
+                    children: [
+                      const Icon(Icons.notifications_outlined,
+                          color: Colors.white, size: 26),
+                      Positioned(
+                        top: 0,
+                        right: 0,
+                        child: Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppColors.accentOrange,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  onPressed: () {},
+                ),
+                IconButton(
+                  tooltip: 'Mon compte',
+                  icon: const Icon(Icons.person_outline,
+                      color: Colors.white, size: 26),
+                  onPressed: () => _showLoginSheet(context),
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+          ],
           body: SingleChildScrollView(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _buildHeroSection(),
+                _buildHero(),
                 _buildStatsBar(),
+                _buildPromoStrip(),
                 _buildCategoriesSection(),
                 _buildTopAdsSection(),
-                _buildRecentAdsHeader(),
-                _buildRecentAdsGrid(),
-                _buildSafetyBanner(),
-                const SizedBox(height: 80),
+                _buildRecentHeader(),
+                _buildRecentGrid(),
+                _buildSafetyCard(),
+                _buildDownloadBanner(),
+                const SizedBox(height: 88),
               ],
             ),
           ),
         ),
       ),
       bottomNavigationBar: _buildBottomNav(),
-      floatingActionButton: _buildPostAdFAB(),
+      floatingActionButton: _buildFAB(),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
     );
   }
 
-  Widget _buildAppBarContent(bool collapsed) {
-    return Row(
-      children: [
-        // Logo
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: const Center(
-                child: Text('TT', style: TextStyle(
-                  color: AppColors.primaryGreen,
-                  fontWeight: FontWeight.w900,
-                  fontSize: 13,
-                )),
-              ),
-            ),
-            const SizedBox(width: 8),
-            RichText(
-              text: const TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Tic',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  TextSpan(
-                    text: '·',
-                    style: TextStyle(
-                      color: Color(0xFFFF5733),
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  TextSpan(
-                    text: 'Tac',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 20,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(width: 12),
-        // Compact search when scrolled
-        if (collapsed)
-          const Expanded(child: TicTacSearchBar(isCompact: true)),
-      ],
-    );
-  }
-
-  List<Widget> _buildAppBarActions() {
-    return [
-      IconButton(
-        icon: const Icon(Icons.notifications_outlined, color: Colors.white),
-        onPressed: () {},
-      ),
-      IconButton(
-        icon: const Icon(Icons.person_outline, color: Colors.white),
-        onPressed: () => _showLoginSheet(),
-      ),
-    ];
-  }
-
-  Widget _buildHeroSection() {
+  // ═══════════════════════════════════════════════════════════════
+  //  HERO
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildHero() {
     return Container(
       decoration: const BoxDecoration(
         gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [AppColors.primaryGreen, Color(0xFF0A5225)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.primaryGreen, Color(0xFF074A1C)],
         ),
       ),
       child: Column(
         children: [
-          // Animated banner
           SizedBox(
-            height: 160,
+            height: 168,
             child: PageView.builder(
+              controller: _pageController,
               itemCount: _banners.length,
               onPageChanged: (i) => setState(() => _currentBannerIndex = i),
-              itemBuilder: (context, index) {
-                final banner = _banners[index];
-                return _buildBannerSlide(banner);
-              },
+              itemBuilder: (_, i) => _BannerSlide(data: _banners[i]),
             ),
           ),
-          // Page indicator
+          // dot indicators
           Padding(
-            padding: const EdgeInsets.only(bottom: 16),
+            padding: const EdgeInsets.only(bottom: 14),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(_banners.length, (i) => AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                margin: const EdgeInsets.symmetric(horizontal: 3),
-                width: _currentBannerIndex == i ? 20 : 6,
-                height: 6,
-                decoration: BoxDecoration(
-                  color: _currentBannerIndex == i
-                      ? Colors.white
-                      : Colors.white.withValues(alpha: 0.4),
-                  borderRadius: BorderRadius.circular(3),
+              children: List.generate(
+                _banners.length,
+                (i) => GestureDetector(
+                  onTap: () => _pageController.animateToPage(
+                    i,
+                    duration: const Duration(milliseconds: 350),
+                    curve: Curves.easeInOut,
+                  ),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 280),
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    width: _currentBannerIndex == i ? 22 : 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                      color: _currentBannerIndex == i
+                          ? Colors.white
+                          : Colors.white.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                  ),
                 ),
-              )),
+              ),
             ),
           ),
           // Search bar
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+            padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
             child: const TicTacSearchBar(),
           ),
         ],
@@ -233,246 +208,257 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildBannerSlide(Map<String, dynamic> banner) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
+  // ═══════════════════════════════════════════════════════════════
+  //  STATS BAR
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildStatsBar() {
+    return Container(
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(color: Color(0x0A000000), blurRadius: 4, offset: Offset(0, 2)),
+        ],
+      ),
+      child: IntrinsicHeight(
+        child: Row(
+          children: [
+            _StatCell(value: '26 K+', label: 'Annonces'),
+            const _VDivider(),
+            _StatCell(value: '9 200+', label: 'Vendeurs'),
+            const _VDivider(),
+            _StatCell(value: '10', label: 'Catégories'),
+            const _VDivider(),
+            _StatCell(value: '100%', label: 'Gratuit'),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  PROMO STRIP  (horizontal chips — rapides & humains)
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildPromoStrip() {
+    final promos = [
+      _PromoChip(Icons.bolt_outlined, 'Annonces Urgentes', AppColors.badgeUrgent),
+      _PromoChip(Icons.star_outline_rounded, 'Top Annonces', AppColors.badgeTopAd),
+      _PromoChip(Icons.shield_outlined, 'Vendeurs vérifiés', AppColors.badgeVerified),
+      _PromoChip(Icons.payment_outlined, 'Paiement sécurisé', AppColors.primaryGreen),
+    ];
+    return Container(
+      margin: const EdgeInsets.fromLTRB(0, 10, 0, 0),
+      height: 42,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        itemCount: promos.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final p = promos[i];
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            decoration: BoxDecoration(
+              color: p.color.withValues(alpha: 0.08),
+              borderRadius: BorderRadius.circular(22),
+              border: Border.all(color: p.color.withValues(alpha: 0.25)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
+                Icon(p.icon, size: 15, color: p.color),
+                const SizedBox(width: 6),
                 Text(
-                  banner['title'],
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                    height: 1.2,
+                  p.label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: p.color,
                   ),
                 ),
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    banner['subtitle'],
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  CATEGORIES
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildCategoriesSection() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 20, 0, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Catégories',
+                        style: TextStyle(
+                            fontSize: 19,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                            letterSpacing: -0.3)),
+                    const SizedBox(height: 2),
+                    Text('Trouvez exactement ce qu\'il vous faut',
+                        style: TextStyle(
+                            fontSize: 12,
+                            color: AppColors.textLight)),
+                  ],
                 ),
-                const SizedBox(height: 12),
-                ElevatedButton(
+                TextButton(
                   onPressed: () {},
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: banner['accent'],
-                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                    elevation: 0,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    foregroundColor: AppColors.primaryGreen,
+                    visualDensity: VisualDensity.compact,
                   ),
-                  child: const Text(
-                    'Publier une annonce',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                  child: const Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text('Tout voir',
+                          style: TextStyle(
+                              fontSize: 13, fontWeight: FontWeight.w600)),
+                      SizedBox(width: 2),
+                      Icon(Icons.chevron_right, size: 16),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          Container(
-            width: 90,
-            height: 90,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              banner['icon'] as IconData,
-              color: Colors.white.withValues(alpha: 0.8),
-              size: 44,
-            ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: CategoryGrid(categories: sampleCategories),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildStatsBar() {
-    return Container(
-      color: Colors.white,
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          _buildStat('360K+', 'Annonces'),
-          _buildStatDivider(),
-          _buildStat('120K+', 'Vendeurs'),
-          _buildStatDivider(),
-          _buildStat('10', 'Catégories'),
-          _buildStatDivider(),
-          _buildStat('100%', 'Gratuit'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStat(String value, String label) {
-    return Column(
-      children: [
-        Text(value, style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w900,
-          color: AppColors.primaryGreen,
-        )),
-        Text(label, style: const TextStyle(
-          fontSize: 11,
-          color: AppColors.textSecondary,
-        )),
-      ],
-    );
-  }
-
-  Widget _buildStatDivider() {
-    return Container(width: 1, height: 28, color: AppColors.divider);
-  }
-
-  Widget _buildCategoriesSection() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Parcourir les catégories',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                ),
-              ),
-              TextButton(
-                onPressed: () {},
-                child: const Text(
-                  'Tout voir',
-                  style: TextStyle(
-                    color: AppColors.primaryGreen,
-                    fontWeight: FontWeight.w600,
-                    fontSize: 13,
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: CategoryGrid(categories: sampleCategories),
-        ),
-      ],
-    );
-  }
-
+  // ═══════════════════════════════════════════════════════════════
+  //  TOP ADS
+  // ═══════════════════════════════════════════════════════════════
   Widget _buildTopAdsSection() {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 28, 16, 12),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
                 decoration: BoxDecoration(
                   color: AppColors.badgeTopAd,
                   borderRadius: BorderRadius.circular(6),
                 ),
-                child: const Text(
-                  'TOP',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w900,
-                    fontSize: 12,
-                    letterSpacing: 1,
-                  ),
-                ),
+                child: const Text('TOP',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w900,
+                        fontSize: 11,
+                        letterSpacing: 1.2)),
               ),
-              const SizedBox(width: 8),
-              const Text(
-                'Annonces en vedette',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
+              const SizedBox(width: 9),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Annonces en vedette',
+                        style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.textPrimary,
+                            letterSpacing: -0.2)),
+                    Text('Sélectionnées par nos équipes',
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            color: AppColors.textLight)),
+                  ],
                 ),
               ),
             ],
           ),
         ),
         SizedBox(
-          height: 240,
+          height: 248,
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             itemCount: sampleFeaturedAds.length,
-            itemBuilder: (context, index) {
-              return SizedBox(
-                width: 180,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: AdCard(ad: sampleFeaturedAds[index]),
-                ),
-              );
-            },
+            itemBuilder: (_, i) => SizedBox(
+              width: 186,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: AdCard(ad: sampleFeaturedAds[i]),
+              ),
+            ),
           ),
         ),
       ],
     );
   }
 
-  Widget _buildRecentAdsHeader() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
-          child: Row(
+  // ═══════════════════════════════════════════════════════════════
+  //  RECENT ADS
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildRecentHeader() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 28, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
-                'Annonces récentes',
-                style: TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w800,
-                  color: AppColors.textPrimary,
-                ),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Annonces récentes',
+                      style: TextStyle(
+                          fontSize: 19,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.textPrimary,
+                          letterSpacing: -0.3)),
+                  SizedBox(height: 2),
+                  Text('À Kinshasa et partout en RDC',
+                      style: TextStyle(fontSize: 12, color: AppColors.textLight)),
+                ],
               ),
               TextButton.icon(
                 onPressed: () {},
-                icon: const Icon(Icons.tune, size: 16),
-                label: const Text('Filtres'),
+                icon: const Icon(Icons.tune_rounded, size: 15),
+                label: const Text('Filtres',
+                    style:
+                        TextStyle(fontSize: 13, fontWeight: FontWeight.w600)),
                 style: TextButton.styleFrom(
                   foregroundColor: AppColors.primaryGreen,
+                  visualDensity: VisualDensity.compact,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 ),
               ),
             ],
           ),
-        ),
-        const CategoryChips(),
-        const SizedBox(height: 12),
-      ],
+          const SizedBox(height: 10),
+          const CategoryChips(),
+        ],
+      ),
     );
   }
 
-  Widget _buildRecentAdsGrid() {
+  Widget _buildRecentGrid() {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: GridView.builder(
@@ -480,122 +466,484 @@ class _HomeScreenState extends State<HomeScreen> {
         physics: const NeverScrollableScrollPhysics(),
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          childAspectRatio: 0.72,
-          crossAxisSpacing: 8,
-          mainAxisSpacing: 8,
+          childAspectRatio: 0.70,
+          crossAxisSpacing: 9,
+          mainAxisSpacing: 9,
         ),
         itemCount: sampleRecentAds.length,
-        itemBuilder: (context, index) {
-          return AdCard(ad: sampleRecentAds[index]);
-        },
+        itemBuilder: (_, i) => AdCard(ad: sampleRecentAds[i]),
       ),
     );
   }
 
-  Widget _buildSafetyBanner() {
+  // ═══════════════════════════════════════════════════════════════
+  //  SAFETY CARD
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildSafetyCard() {
     return Container(
-      margin: const EdgeInsets.fromLTRB(16, 24, 16, 0),
-      padding: const EdgeInsets.all(16),
+      margin: const EdgeInsets.fromLTRB(14, 28, 14, 0),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: [
-            AppColors.primaryGreen.withValues(alpha: 0.1),
-            AppColors.primaryGreen.withValues(alpha: 0.05),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.primaryGreen.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+        border: Border.all(
+            color: AppColors.primaryGreen.withValues(alpha: 0.15)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(18),
+        child: Row(
+          children: [
+            Container(
+              width: 52,
+              height: 52,
+              decoration: BoxDecoration(
+                color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.security_outlined,
+                  color: AppColors.primaryGreen, size: 26),
+            ),
+            const SizedBox(width: 14),
+            const Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('Transactez en sécurité',
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.primaryGreen,
+                          letterSpacing: -0.2)),
+                  SizedBox(height: 4),
+                  Text(
+                    'Rencontrez l\'acheteur dans un lieu public. N\'envoyez jamais d\'argent avant réception.',
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: AppColors.textSecondary,
+                        height: 1.5),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            const Icon(Icons.chevron_right,
+                color: AppColors.primaryGreen, size: 22),
           ],
         ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.primaryGreen.withValues(alpha: 0.2)),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  DOWNLOAD APP BANNER
+  // ═══════════════════════════════════════════════════════════════
+  Widget _buildDownloadBanner() {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(14, 16, 14, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
+      decoration: BoxDecoration(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF1A237E), Color(0xFF283593)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: AppColors.primaryGreen.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.security, color: AppColors.primaryGreen, size: 28),
-          ),
-          const SizedBox(width: 14),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Achetez & Vendez en toute sécurité',
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: AppColors.primaryGreen,
-                  ),
-                ),
+                const Text('Téléchargez l\'app',
+                    style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 15)),
                 const SizedBox(height: 4),
-                const Text(
-                  'Utilisez notre paiement sécurisé pour les transactions à distance. Votre argent est protégé.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
-                ),
-                const SizedBox(height: 8),
-                TextButton(
-                  onPressed: () {},
-                  style: TextButton.styleFrom(
-                    padding: EdgeInsets.zero,
-                    minimumSize: Size.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        'En savoir plus',
-                        style: TextStyle(
-                          color: AppColors.primaryGreen,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                        ),
-                      ),
-                      SizedBox(width: 4),
-                      Icon(Icons.arrow_forward, size: 14, color: AppColors.primaryGreen),
-                    ],
-                  ),
+                Text('Recevez les alertes en temps réel',
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontSize: 12)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _StoreButton(
+                        icon: Icons.android, label: 'Google Play'),
+                    const SizedBox(width: 8),
+                    _StoreButton(
+                        icon: Icons.apple, label: 'App Store'),
+                  ],
                 ),
               ],
             ),
+          ),
+          const SizedBox(width: 12),
+          Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.smartphone,
+                color: Colors.white, size: 32),
           ),
         ],
       ),
     );
   }
 
+  // ═══════════════════════════════════════════════════════════════
+  //  BOTTOM NAV
+  // ═══════════════════════════════════════════════════════════════
   Widget _buildBottomNav() {
     return BottomAppBar(
       color: Colors.white,
-      elevation: 8,
-      shadowColor: Colors.black.withValues(alpha: 0.1),
+      elevation: 10,
+      shadowColor: Colors.black.withValues(alpha: 0.12),
       notchMargin: 8,
       shape: const CircularNotchedRectangle(),
       child: SizedBox(
-        height: 60,
+        height: 58,
         child: Row(
           children: [
-            _buildNavItem(0, Icons.home_outlined, Icons.home, 'Accueil'),
-            _buildNavItem(1, Icons.search_outlined, Icons.search, 'Rechercher'),
-            const SizedBox(width: 56), // FAB space
-            _buildNavItem(2, Icons.favorite_outline, Icons.favorite, 'Favoris'),
-            _buildNavItem(3, Icons.person_outline, Icons.person, 'Compte'),
+            _NavItem(0, Icons.home_outlined, Icons.home_rounded, 'Accueil',
+                _bottomNavIndex, (i) {
+              setState(() => _bottomNavIndex = i);
+            }),
+            _NavItem(1, Icons.search_outlined, Icons.search, 'Recherche',
+                _bottomNavIndex, (i) {
+              setState(() => _bottomNavIndex = i);
+            }),
+            const SizedBox(width: 58),
+            _NavItem(2, Icons.favorite_border_rounded,
+                Icons.favorite_rounded, 'Favoris', _bottomNavIndex, (i) {
+              setState(() => _bottomNavIndex = i);
+            }),
+            _NavItem(3, Icons.person_outline_rounded,
+                Icons.person_rounded, 'Compte', _bottomNavIndex, (i) {
+              setState(() => _bottomNavIndex = i);
+              _showLoginSheet(context);
+            }),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildNavItem(int index, IconData icon, IconData activeIcon, String label) {
-    final isActive = _bottomNavIndex == index;
+  Widget _buildFAB() {
+    return Container(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.accentOrange.withValues(alpha: 0.45),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
+          ),
+        ],
+      ),
+      child: FloatingActionButton(
+        onPressed: () => _showPostAdSheet(context),
+        backgroundColor: AppColors.accentOrange,
+        elevation: 0,
+        shape: const CircleBorder(),
+        child: const Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.add_rounded, color: Colors.white, size: 24),
+            Text('Publier',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 8,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.3)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════
+  //  SHEETS
+  // ═══════════════════════════════════════════════════════════════
+  void _showLoginSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _LoginSheet(),
+    );
+  }
+
+  void _showPostAdSheet(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => const _PostAdSheet(),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════
+//  SMALL PRIVATE WIDGETS
+// ════════════════════════════════════════════════════════════════════
+
+class _BannerData {
+  final String title;
+  final String subtitle;
+  final Color accent;
+  final IconData icon;
+  final Color bgFrom;
+  final Color bgTo;
+  const _BannerData({
+    required this.title,
+    required this.subtitle,
+    required this.accent,
+    required this.icon,
+    required this.bgFrom,
+    required this.bgTo,
+  });
+}
+
+class _AppBarTitle extends StatelessWidget {
+  final bool showSearch;
+  const _AppBarTitle({required this.showSearch});
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        // Logo box
+        Container(
+          width: 32,
+          height: 32,
+          decoration: BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: const Center(
+            child: Icon(Icons.storefront_rounded,
+                color: AppColors.primaryGreen, size: 18),
+          ),
+        ),
+        const SizedBox(width: 8),
+        if (!showSearch)
+          RichText(
+            text: const TextSpan(
+              children: [
+                TextSpan(
+                  text: 'Tic',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5),
+                ),
+                TextSpan(
+                  text: '\u2022',
+                  style: TextStyle(
+                      color: AppColors.accentOrange,
+                      fontSize: 22,
+                      fontWeight: FontWeight.w900),
+                ),
+                TextSpan(
+                  text: 'Tac',
+                  style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5),
+                ),
+              ],
+            ),
+          )
+        else
+          const Expanded(child: TicTacSearchBar(isCompact: true)),
+      ],
+    );
+  }
+}
+
+class _BannerSlide extends StatelessWidget {
+  final _BannerData data;
+  const _BannerSlide({required this.data});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(data.title,
+                    style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        height: 1.22,
+                        letterSpacing: -0.4)),
+                const SizedBox(height: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.13),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(data.subtitle,
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500)),
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton(
+                  onPressed: () {},
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: BorderSide(
+                        color: data.accent.withValues(alpha: 0.9), width: 1.5),
+                    backgroundColor: data.accent.withValues(alpha: 0.18),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 18, vertical: 9),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(8)),
+                    visualDensity: VisualDensity.compact,
+                  ),
+                  child: const Text('Publier une annonce',
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: Colors.white)),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 10),
+          Container(
+            width: 78,
+            height: 78,
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.08),
+              shape: BoxShape.circle,
+              border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.12), width: 1.5),
+            ),
+            child: Icon(data.icon,
+                color: Colors.white.withValues(alpha: 0.85), size: 38),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatCell extends StatelessWidget {
+  final String value;
+  final String label;
+  const _StatCell({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 11),
+        child: Column(
+          children: [
+            Text(value,
+                style: const TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.primaryGreen,
+                    letterSpacing: -0.3)),
+            const SizedBox(height: 2),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 10.5, color: AppColors.textSecondary)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VDivider extends StatelessWidget {
+  const _VDivider();
+  @override
+  Widget build(BuildContext context) =>
+      Container(width: 1, height: 26, color: AppColors.divider);
+}
+
+class _PromoChip {
+  final IconData icon;
+  final String label;
+  final Color color;
+  const _PromoChip(this.icon, this.label, this.color);
+}
+
+class _StoreButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  const _StoreButton({required this.icon, required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: Colors.white, size: 14),
+          const SizedBox(width: 5),
+          Text(label,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600)),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final int index;
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+
+  const _NavItem(this.index, this.icon, this.activeIcon, this.label,
+      this.currentIndex, this.onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = currentIndex == index;
     return Expanded(
       child: InkWell(
-        onTap: () {
-          setState(() => _bottomNavIndex = index);
-          if (index == 3) _showLoginSheet();
-        },
+        onTap: () => onTap(index),
+        highlightColor: Colors.transparent,
+        splashColor: AppColors.primaryGreen.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -605,270 +953,215 @@ class _HomeScreenState extends State<HomeScreen> {
               size: 24,
             ),
             const SizedBox(height: 2),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
-                color: isActive ? AppColors.primaryGreen : AppColors.textLight,
-              ),
-            ),
+            Text(label,
+                style: TextStyle(
+                    fontSize: 10,
+                    fontWeight:
+                        isActive ? FontWeight.w700 : FontWeight.w500,
+                    color: isActive
+                        ? AppColors.primaryGreen
+                        : AppColors.textLight)),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildPostAdFAB() {
-    return Container(
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.accentOrange.withValues(alpha: 0.4),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: FloatingActionButton(
-        onPressed: () => _showPostAdSheet(),
-        backgroundColor: AppColors.accentOrange,
-        elevation: 0,
-        child: const Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(Icons.add, color: Colors.white, size: 22),
-            Text(
-              'Publier',
-              style: TextStyle(color: Colors.white, fontSize: 8, fontWeight: FontWeight.w700),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  void _showLoginSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const _LoginSheet(),
-    );
-  }
-
-  void _showPostAdSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => const _PostAdSheet(),
     );
   }
 }
 
-// Login Bottom Sheet
-class _LoginSheet extends StatelessWidget {
+// ════════════════════════════════════════════════════════════════════
+//  LOGIN SHEET
+// ════════════════════════════════════════════════════════════════════
+class _LoginSheet extends StatefulWidget {
   const _LoginSheet();
+
+  @override
+  State<_LoginSheet> createState() => _LoginSheetState();
+}
+
+class _LoginSheetState extends State<_LoginSheet> {
+  bool _obscure = true;
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       top: false,
       child: Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: EdgeInsets.only(
-        top: 20,
-        left: 24,
-        right: 24,
-        bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Handle
-          Center(
-            child: Container(
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: AppColors.divider,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          // Logo
-          Center(
-            child: RichText(
-              text: const TextSpan(
-                children: [
-                  TextSpan(
-                    text: 'Tic',
-                    style: TextStyle(
-                      color: AppColors.primaryGreen,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  TextSpan(
-                    text: '·',
-                    style: TextStyle(
-                      color: AppColors.accentOrange,
-                      fontSize: 32,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  TextSpan(
-                    text: 'Tac',
-                    style: TextStyle(
-                      color: AppColors.primaryGreen,
-                      fontSize: 28,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          const Center(
-            child: Text(
-              'Connectez-vous pour accéder à votre compte',
-              style: TextStyle(color: AppColors.textSecondary, fontSize: 14),
-              textAlign: TextAlign.center,
-            ),
-          ),
-          const SizedBox(height: 28),
-          // Email field
-          TextField(
-            decoration: InputDecoration(
-              hintText: 'Adresse e-mail',
-              prefixIcon: const Icon(Icons.email_outlined, color: AppColors.textLight),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.divider),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          // Password field
-          TextField(
-            obscureText: true,
-            decoration: InputDecoration(
-              hintText: 'Mot de passe',
-              prefixIcon: const Icon(Icons.lock_outlined, color: AppColors.textLight),
-              suffixIcon: const Icon(Icons.visibility_outlined, color: AppColors.textLight),
-              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.divider),
-              ),
-            ),
-          ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton(
-              onPressed: () {},
-              child: const Text('Mot de passe oublié ?', style: TextStyle(color: AppColors.primaryGreen)),
-            ),
-          ),
-          const SizedBox(height: 8),
-          // Login button
-          SizedBox(
-            height: 50,
-            child: ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.primaryGreen,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Text('Se connecter', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
-            ),
-          ),
-          const SizedBox(height: 16),
-          // Divider
-          const Row(
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: EdgeInsets.only(
+          top: 16,
+          left: 24,
+          right: 24,
+          bottom: MediaQuery.of(context).viewInsets.bottom + 28,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(child: Divider()),
-              Padding(
-                padding: EdgeInsets.symmetric(horizontal: 12),
-                child: Text('ou continuer avec', style: TextStyle(color: AppColors.textLight, fontSize: 13)),
-              ),
-              Expanded(child: Divider()),
-            ],
-          ),
-          const SizedBox(height: 16),
-          // Social login
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {},
-                  icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFDB4437), fontSize: 16)),
-                  label: const Text('Google'),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.divider),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
+              // handle
+              Center(
+                child: Container(
+                  width: 38,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(2),
                   ),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: () {},
-                  icon: const Icon(Icons.facebook, color: Color(0xFF1877F2)),
-                  label: const Text('Facebook'),
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: AppColors.divider),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          // Register link
-          Center(
-            child: RichText(
-              text: TextSpan(
-                text: "Pas encore de compte ? ",
-                style: const TextStyle(color: AppColors.textSecondary, fontSize: 14),
-                children: [
-                  WidgetSpan(
-                    child: GestureDetector(
-                      onTap: () {},
-                      child: const Text(
-                        "S'inscrire gratuitement",
+              const SizedBox(height: 22),
+              // logo
+              Center(
+                child: RichText(
+                  text: const TextSpan(children: [
+                    TextSpan(
+                        text: 'Tic',
                         style: TextStyle(
+                            color: AppColors.primaryGreen,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5)),
+                    TextSpan(
+                        text: '\u2022',
+                        style: TextStyle(
+                            color: AppColors.accentOrange,
+                            fontSize: 30,
+                            fontWeight: FontWeight.w900)),
+                    TextSpan(
+                        text: 'Tac',
+                        style: TextStyle(
+                            color: AppColors.primaryGreen,
+                            fontSize: 28,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: -0.5)),
+                  ]),
+                ),
+              ),
+              const SizedBox(height: 6),
+              const Center(
+                child: Text('Connectez-vous à votre compte',
+                    style: TextStyle(
+                        color: AppColors.textSecondary, fontSize: 14)),
+              ),
+              const SizedBox(height: 26),
+              // email
+              _FormField(
+                label: 'Adresse e-mail',
+                hint: 'votre@email.com',
+                icon: Icons.email_outlined,
+                keyboardType: TextInputType.emailAddress,
+              ),
+              const SizedBox(height: 12),
+              // password
+              _FormField(
+                label: 'Mot de passe',
+                hint: '••••••••',
+                icon: Icons.lock_outlined,
+                obscure: _obscure,
+                suffix: IconButton(
+                  icon: Icon(
+                      _obscure
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                      size: 20,
+                      color: AppColors.textLight),
+                  onPressed: () => setState(() => _obscure = !_obscure),
+                ),
+              ),
+              Align(
+                alignment: Alignment.centerRight,
+                child: TextButton(
+                  onPressed: () {},
+                  child: const Text('Mot de passe oublié ?',
+                      style: TextStyle(
                           color: AppColors.primaryGreen,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
+              const SizedBox(height: 4),
+              // CTA
+              SizedBox(
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: () => Navigator.pop(context),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: const Text('Se connecter',
+                      style: TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w700)),
+                ),
+              ),
+              const SizedBox(height: 18),
+              const Row(children: [
+                Expanded(child: Divider()),
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 14),
+                  child: Text('ou continuer avec',
+                      style: TextStyle(
+                          color: AppColors.textLight, fontSize: 12.5)),
+                ),
+                Expanded(child: Divider()),
+              ]),
+              const SizedBox(height: 16),
+              Row(children: [
+                Expanded(
+                  child: _SocialBtn(
+                    icon: Icons.language,
+                    label: 'Google',
+                    iconColor: const Color(0xFFDB4437),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _SocialBtn(
+                    icon: Icons.facebook,
+                    label: 'Facebook',
+                    iconColor: const Color(0xFF1877F2),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 20),
+              Center(
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Pas encore de compte ? ',
+                    style: const TextStyle(
+                        color: AppColors.textSecondary, fontSize: 13.5),
+                    children: [
+                      WidgetSpan(
+                        child: GestureDetector(
+                          onTap: () {},
+                          child: const Text("S'inscrire gratuitement",
+                              style: TextStyle(
+                                  color: AppColors.primaryGreen,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 13.5)),
                         ),
                       ),
-                    ),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
+            ],
           ),
-        ],
+        ),
       ),
-     ),
     );
   }
 }
 
-// Post Ad Bottom Sheet
+// ════════════════════════════════════════════════════════════════════
+//  POST AD SHEET
+// ════════════════════════════════════════════════════════════════════
 class _PostAdSheet extends StatelessWidget {
   const _PostAdSheet();
 
@@ -877,90 +1170,194 @@ class _PostAdSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Container(
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Center(
-            child: Container(
-              width: 40, height: 4,
-              decoration: BoxDecoration(color: AppColors.divider, borderRadius: BorderRadius.circular(2)),
-            ),
-          ),
-          const SizedBox(height: 20),
-          const Text(
-            'Publier une annonce',
-            style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: AppColors.textPrimary),
-          ),
-          const SizedBox(height: 6),
-          const Text(
-            '100% gratuit pour les particuliers',
-            style: TextStyle(fontSize: 14, color: AppColors.primaryGreen, fontWeight: FontWeight.w600),
-          ),
-          const SizedBox(height: 20),
-          const Text('Choisissez une catégorie', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-          const SizedBox(height: 12),
-          GridView.count(
-            shrinkWrap: true,
-            crossAxisCount: 4,
-            crossAxisSpacing: 10,
-            mainAxisSpacing: 10,
-            childAspectRatio: 1,
-            children: sampleCategories.take(8).map((cat) {
-              return InkWell(
-                onTap: () => Navigator.pop(context),
-                borderRadius: BorderRadius.circular(12),
-                child: Container(
-                  decoration: BoxDecoration(
-                    color: Color(cat.colorValue).withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Color(cat.colorValue).withValues(alpha: 0.2)),
-                  ),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(cat.icon, color: Color(cat.colorValue), size: 26),
-                      const SizedBox(height: 4),
-                      Text(
-                        cat.name.split(' ').first,
-                        style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: Color(cat.colorValue)),
-                        textAlign: TextAlign.center,
-                      ),
-                    ],
-                  ),
+        decoration: const BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-              );
-            }).toList(),
-          ),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            height: 50,
-            child: ElevatedButton(
-              onPressed: () => Navigator.pop(context),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: AppColors.accentOrange,
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.add_circle_outline, color: Colors.white, size: 20),
-                  SizedBox(width: 8),
-                  Text('Commencer', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Colors.white)),
-                ],
               ),
             ),
-          ),
-          const SizedBox(height: 8),
-        ],
+            const SizedBox(height: 20),
+            const Text('Publier une annonce',
+                style: TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w900,
+                    color: AppColors.textPrimary,
+                    letterSpacing: -0.3)),
+            const SizedBox(height: 4),
+            Row(children: [
+              const Icon(Icons.check_circle_outline,
+                  color: AppColors.primaryGreen, size: 15),
+              const SizedBox(width: 5),
+              const Text('100% gratuit pour les particuliers',
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.primaryGreen,
+                      fontWeight: FontWeight.w600)),
+            ]),
+            const SizedBox(height: 20),
+            const Text('Choisissez une catégorie',
+                style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 14.5,
+                    color: AppColors.textPrimary)),
+            const SizedBox(height: 12),
+            GridView.count(
+              shrinkWrap: true,
+              crossAxisCount: 4,
+              crossAxisSpacing: 10,
+              mainAxisSpacing: 10,
+              childAspectRatio: 1,
+              physics: const NeverScrollableScrollPhysics(),
+              children: sampleCategories.take(8).map((cat) {
+                final color = Color(cat.colorValue);
+                return InkWell(
+                  onTap: () => Navigator.pop(context),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: color.withValues(alpha: 0.07),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                          color: color.withValues(alpha: 0.2)),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(cat.icon, color: color, size: 26),
+                        const SizedBox(height: 5),
+                        Text(
+                          cat.name.split(' ').first,
+                          style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.w600,
+                              color: color),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.add_rounded,
+                    color: Colors.white, size: 20),
+                label: const Text('Commencer',
+                    style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentOrange,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
-     ),
+    );
+  }
+}
+
+// ────── micro widgets ──────────────────────────────────────────────
+class _FormField extends StatelessWidget {
+  final String label;
+  final String hint;
+  final IconData icon;
+  final bool obscure;
+  final TextInputType? keyboardType;
+  final Widget? suffix;
+
+  const _FormField({
+    required this.label,
+    required this.hint,
+    required this.icon,
+    this.obscure = false,
+    this.keyboardType,
+    this.suffix,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(label,
+            style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textPrimary)),
+        const SizedBox(height: 6),
+        TextField(
+          obscureText: obscure,
+          keyboardType: keyboardType,
+          decoration: InputDecoration(
+            hintText: hint,
+            prefixIcon: Icon(icon, size: 20, color: AppColors.textLight),
+            suffixIcon: suffix,
+            border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.divider)),
+            enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.divider)),
+            focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(
+                    color: AppColors.primaryGreen, width: 1.8)),
+            contentPadding:
+                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SocialBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color iconColor;
+  const _SocialBtn(
+      {required this.icon, required this.label, required this.iconColor});
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: () {},
+      icon: Icon(icon, color: iconColor, size: 18),
+      label: Text(label,
+          style: const TextStyle(
+              color: AppColors.textPrimary,
+              fontWeight: FontWeight.w600,
+              fontSize: 13)),
+      style: OutlinedButton.styleFrom(
+        side: const BorderSide(color: AppColors.divider),
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        padding: const EdgeInsets.symmetric(vertical: 12),
+      ),
     );
   }
 }
