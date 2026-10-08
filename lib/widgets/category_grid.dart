@@ -4,7 +4,8 @@ import '../theme/app_theme.dart';
 
 class CategoryGrid extends StatelessWidget {
   final List<CategoryModel> categories;
-  const CategoryGrid({super.key, required this.categories});
+  final void Function(CategoryModel)? onCategoryTap;
+  const CategoryGrid({super.key, required this.categories, this.onCategoryTap});
 
   @override
   Widget build(BuildContext context) {
@@ -18,21 +19,25 @@ class CategoryGrid extends StatelessWidget {
         mainAxisSpacing: 8,
       ),
       itemCount: categories.length,
-      itemBuilder: (context, index) => _CategoryItem(category: categories[index]),
+      itemBuilder: (context, index) => _CategoryItem(
+        category: categories[index],
+        onTap: onCategoryTap != null ? () => onCategoryTap!(categories[index]) : null,
+      ),
     );
   }
 }
 
 class _CategoryItem extends StatelessWidget {
   final CategoryModel category;
-  const _CategoryItem({required this.category});
+  final VoidCallback? onTap;
+  const _CategoryItem({required this.category, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final color = Color(category.colorValue);
     return InkWell(
       borderRadius: BorderRadius.circular(12),
-      onTap: () {},
+      onTap: onTap,
       child: Container(
         decoration: BoxDecoration(
           color: color.withValues(alpha: 0.08),

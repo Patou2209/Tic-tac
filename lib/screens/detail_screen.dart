@@ -1,0 +1,1514 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../theme/app_theme.dart';
+import '../models/ad_model.dart';
+
+// ─── Extra photos pour le carrousel ────────────────────────────────────────────
+List<String> _buildPhotoUrls(AdModel ad) {
+  // On complète avec des photos de la même catégorie
+  final pools = <String, List<String>>{
+    'Véhicules': [
+      'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=800&q=85',
+      'https://images.unsplash.com/photo-1494976388531-d1058494cdd8?w=800&q=85',
+      'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=800&q=85',
+      'https://images.unsplash.com/photo-1541348263662-e068662d82af?w=800&q=85',
+    ],
+    'Électronique': [
+      'https://images.unsplash.com/photo-1678685888221-cda773a3dcdb?w=800&q=85',
+      'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=800&q=85',
+      'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=85',
+      'https://images.unsplash.com/photo-1555664424-778a1e5e1b48?w=800&q=85',
+    ],
+    'Immobilier': [
+      'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=800&q=85',
+      'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&q=85',
+      'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&q=85',
+      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=85',
+    ],
+    'Maison & Jardin': [
+      'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=800&q=85',
+      'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=800&q=85',
+      'https://images.unsplash.com/photo-1484101403633-562f891dc89a?w=800&q=85',
+    ],
+    'Mode': [
+      'https://images.unsplash.com/photo-1594938298603-c8148c4b4fb8?w=800&q=85',
+      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&q=85',
+      'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&q=85',
+    ],
+    'Animaux': [
+      'https://images.unsplash.com/photo-1605568427561-40dd23c2acea?w=800&q=85',
+      'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&q=85',
+      'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=800&q=85',
+    ],
+  };
+
+  final extras = pools[ad.category] ?? [ad.imageUrl];
+  final all = <String>[ad.imageUrl];
+  for (final url in extras) {
+    if (url != ad.imageUrl && all.length < 4) all.add(url);
+  }
+  return all;
+}
+
+// ─── Annonces similaires ────────────────────────────────────────────────────────
+List<AdModel> _similarAds(AdModel ad) {
+  final all = [...sampleFeaturedAds, ...sampleRecentAds];
+  return all
+      .where((a) => a.id != ad.id && a.category == ad.category)
+      .take(6)
+      .toList();
+}
+
+// ════════════════════════════════════════════════════════════════════════════════
+//  DETAIL SCREEN
+// ════════════════════════════════════════════════════════════════════════════════
+class DetailScreen extends StatefulWidget {
+  final AdModel ad;
+  const DetailScreen({super.key, required this.ad});
+
+  @override
+  State<DetailScreen> createState() => _DetailScreenState();
+}
+
+class _DetailScreenState extends State<DetailScreen> {
+  late final List<String> _photos;
+  late final List<AdModel> _similar;
+  final PageController _photoController = PageController();
+  int _currentPhoto = 0;
+  bool _isFav = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _photos = _buildPhotoUrls(widget.ad);
+    _similar = _similarAds(widget.ad);
+  }
+
+  @override
+  void dispose() {
+    _photoController.dispose();
+    super.dispose();
+  }
+
+  // ─── helpers ───────────────────────────────────────────────────
+  Color get _catColor {
+    final cat = sampleCategories.firstWhere(
+      (c) => c.name == widget.ad.category,
+      orElse: () => sampleCategories.first,
+    );
+    return Color(cat.colorValue);
+  }
+
+  IconData get _catIcon {
+    final cat = sampleCategories.firstWhere(
+      (c) => c.name == widget.ad.category,
+      orElse: () => sampleCategories.first,
+    );
+    return cat.icon;
+  }
+
+  // ─── root ──────────────────────────────────────────────────────
+  @override
+  Widget build(BuildContext context) {
+    final ad = widget.ad;
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      body: SafeArea(
+        bottom: false,
+        child: CustomScrollView(
+          slivers: [
+            _buildSliverAppBar(ad),
+            SliverToBoxAdapter(child: _buildBody(ad)),
+          ],
+        ),
+      ),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: _buildBottomCTAs(ad),
+      ),
+    );
+  }
+
+  // ─── SliverAppBar with photo carousel ──────────────────────────
+  Widget _buildSliverAppBar(AdModel ad) {
+    return SliverAppBar(
+      expandedHeight: 300,
+      pinned: true,
+      stretch: true,
+      backgroundColor: Colors.black,
+      foregroundColor: Colors.white,
+      surfaceTintColor: Colors.transparent,
+      leading: Padding(
+        padding: const EdgeInsets.all(8),
+        child: _CircleAction(
+          icon: Icons.arrow_back_ios_new_rounded,
+          onTap: () => Navigator.of(context).pop(),
+        ),
+      ),
+      actions: [
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: _CircleAction(
+            icon: _isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            iconColor: _isFav ? Colors.red : Colors.white,
+            onTap: () => setState(() => _isFav = !_isFav),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.all(8),
+          child: _CircleAction(
+            icon: Icons.share_outlined,
+            onTap: _share,
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 8, right: 8, bottom: 8),
+          child: _CircleAction(
+            icon: Icons.more_vert_rounded,
+            onTap: _showReportSheet,
+          ),
+        ),
+      ],
+      flexibleSpace: FlexibleSpaceBar(
+        stretchModes: const [StretchMode.zoomBackground],
+        background: Stack(
+          fit: StackFit.expand,
+          children: [
+            // Carrousel photos
+            PageView.builder(
+              controller: _photoController,
+              itemCount: _photos.length,
+              onPageChanged: (i) => setState(() => _currentPhoto = i),
+              itemBuilder: (_, i) => _PhotoSlide(url: _photos[i]),
+            ),
+            // Gradient overlay bas → transparence
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: 90,
+              child: Container(
+                decoration: const BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [Colors.transparent, Colors.black54],
+                  ),
+                ),
+              ),
+            ),
+            // Indicateur de page bas-centre
+            Positioned(
+              bottom: 14,
+              left: 0,
+              right: 0,
+              child: _PhotoDots(
+                count: _photos.length,
+                current: _currentPhoto,
+              ),
+            ),
+            // Badge compteur photos
+            Positioned(
+              bottom: 14,
+              right: 16,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.photo_library_outlined,
+                        color: Colors.white, size: 12),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${_currentPhoto + 1}/${_photos.length}',
+                      style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ─── Corps principal ────────────────────────────────────────────
+  Widget _buildBody(AdModel ad) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ── Carte principale titre + prix ──
+        _buildTitleCard(ad),
+        const SizedBox(height: 8),
+        // ── Attributs ──
+        _buildAttributesCard(ad),
+        const SizedBox(height: 8),
+        // ── Description ──
+        _buildDescriptionCard(ad),
+        const SizedBox(height: 8),
+        // ── Vendeur ──
+        _buildSellerCard(ad),
+        const SizedBox(height: 8),
+        // ── Sécurité ──
+        _buildSafetyCard(),
+        const SizedBox(height: 16),
+        // ── Annonces similaires ──
+        if (_similar.isNotEmpty) _buildSimilarSection(),
+        const SizedBox(height: 100),
+      ],
+    );
+  }
+
+  // ─── Titre + Prix + badges ─────────────────────────────────────
+  Widget _buildTitleCard(AdModel ad) {
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Badges ligne
+          if (ad.isUrgent || ad.isTopAd || ad.isVerified || ad.isAvailableOnline)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: [
+                  if (ad.isTopAd)
+                    _Badge(
+                      label: 'TOP ANNONCE',
+                      icon: Icons.star_rounded,
+                      color: AppColors.badgeTopAd,
+                    ),
+                  if (ad.isUrgent)
+                    _Badge(
+                      label: 'URGENT',
+                      icon: Icons.bolt_rounded,
+                      color: AppColors.badgeUrgent,
+                    ),
+                  if (ad.isVerified)
+                    _Badge(
+                      label: 'VÉRIFIÉ',
+                      icon: Icons.verified_rounded,
+                      color: AppColors.badgeVerified,
+                    ),
+                  if (ad.isAvailableOnline)
+                    _Badge(
+                      label: 'EN LIGNE',
+                      icon: Icons.language_rounded,
+                      color: AppColors.badgeOnline,
+                    ),
+                ],
+              ),
+            ),
+          Text(
+            ad.title,
+            style: const TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: AppColors.textPrimary,
+              height: 1.3,
+              letterSpacing: -0.3,
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Prix
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                ad.priceDisplay,
+                style: TextStyle(
+                  fontSize: ad.isFree || ad.isNegotiable ? 18 : 24,
+                  fontWeight: FontWeight.w900,
+                  color: ad.isFree
+                      ? AppColors.badgeOnline
+                      : ad.isNegotiable
+                          ? AppColors.textSecondary
+                          : AppColors.primaryGreen,
+                  letterSpacing: -0.5,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // Localisation + temps
+          Row(
+            children: [
+              const Icon(Icons.location_on_outlined,
+                  size: 15, color: AppColors.textLight),
+              const SizedBox(width: 3),
+              Text(
+                ad.location,
+                style: const TextStyle(
+                    fontSize: 13, color: AppColors.textSecondary),
+              ),
+              const SizedBox(width: 12),
+              const Icon(Icons.access_time_outlined,
+                  size: 14, color: AppColors.textLight),
+              const SizedBox(width: 3),
+              Text(
+                ad.timeAgo,
+                style: const TextStyle(
+                    fontSize: 12, color: AppColors.textLight),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Attributs ─────────────────────────────────────────────────
+  Widget _buildAttributesCard(AdModel ad) {
+    final attrs = <Map<String, dynamic>>[
+      {
+        'icon': Icons.category_outlined,
+        'label': 'Catégorie',
+        'value': ad.category,
+      },
+      {
+        'icon': Icons.location_city_outlined,
+        'label': 'Localisation',
+        'value': ad.location,
+      },
+      {
+        'icon': Icons.sell_outlined,
+        'label': 'État',
+        'value': ad.isNegotiable
+            ? 'Négociable'
+            : ad.isFree
+                ? 'Gratuit'
+                : 'Prix fixe',
+      },
+      {
+        'icon': Icons.inventory_2_outlined,
+        'label': 'Disponibilité',
+        'value': ad.isAvailableOnline ? 'En ligne' : 'En personne',
+      },
+    ];
+
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Détails de l\'annonce',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 12),
+          ...attrs.asMap().entries.map((e) {
+            final isLast = e.key == attrs.length - 1;
+            final attr = e.value;
+            return Column(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 9),
+                  child: Row(
+                    children: [
+                      Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: _catColor.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Icon(attr['icon'] as IconData,
+                            size: 17, color: _catColor),
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            attr['label'] as String,
+                            style: const TextStyle(
+                                fontSize: 11,
+                                color: AppColors.textLight,
+                                fontWeight: FontWeight.w500),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            attr['value'] as String,
+                            style: const TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary),
+                          ),
+                        ],
+                      ),
+                      const Spacer(),
+                      // chip catégorie
+                      if (attr['label'] == 'Catégorie')
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: _catColor.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(_catIcon, size: 12, color: _catColor),
+                              const SizedBox(width: 4),
+                              Text(
+                                ad.category,
+                                style: TextStyle(
+                                    fontSize: 11,
+                                    color: _catColor,
+                                    fontWeight: FontWeight.w600),
+                              ),
+                            ],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                if (!isLast)
+                  Divider(
+                    height: 1,
+                    color: AppColors.divider,
+                    indent: 46,
+                  ),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  // ─── Description ───────────────────────────────────────────────
+  Widget _buildDescriptionCard(AdModel ad) {
+    // Description générique réaliste selon la catégorie
+    final desc = _generateDescription(ad);
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Description',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            desc,
+            style: const TextStyle(
+              fontSize: 14,
+              color: AppColors.textSecondary,
+              height: 1.65,
+            ),
+          ),
+          const SizedBox(height: 12),
+          // Tags
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: _buildTags(ad),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _generateDescription(AdModel ad) {
+    final descs = <String, String>{
+      'Véhicules':
+          'Véhicule en excellent état de marche. Carrosserie sans accroc majeur, '
+          'intérieur propre et bien entretenu. Vidange et filtres récemment changés. '
+          'Tous les documents en ordre (carte grise, assurance). Visites bienvenues '
+          'sur rendez-vous à Kinshasa. Prix légèrement négociable pour acheteur sérieux.',
+      'Électronique':
+          'Appareil en parfait état de fonctionnement. Aucune rayure visible, '
+          'toutes les fonctionnalités opérationnelles. Vendu avec accessoires d\'origine '
+          'et emballage d\'origine. Facture disponible sur demande. Test possible '
+          'avant achat. Pas d\'échanges, vente ferme uniquement.',
+      'Immobilier':
+          'Bien situé dans un quartier calme et sécurisé. Bonne exposition lumineuse, '
+          'ventilation naturelle. Réseau eau et électricité (SNEL) disponibles. '
+          'Titre foncier en règle, mutation rapide possible. '
+          'Visite sur rendez-vous uniquement. Pas de commission pour l\'acheteur.',
+      'Maison & Jardin':
+          'Article en très bon état, utilisé avec soin. Aucun défaut notable. '
+          'Idéal pour une résidence ou un bureau. Disponible immédiatement. '
+          'Livraison possible dans Kinshasa selon quantité. '
+          'N\'hésitez pas à poser vos questions via WhatsApp.',
+      'Mode':
+          'Vêtement / accessoire en excellent état, peu ou pas porté. '
+          'Tissu de qualité, coutures solides. Taille conforme aux standards '
+          'européens. Lavé et repassé, prêt à porter. '
+          'Pas d\'échanges ni de retours. Paiement à la remise.',
+      'Animaux':
+          'Animal en bonne santé, suivi vétérinaire régulier. '
+          'Carnet de vaccination à jour (rage, CHPPL). Vermifugé récemment. '
+          'Habitué à la vie en famille, sociable avec enfants. '
+          'Cession responsable uniquement — pas de zoo ni d\'élevage intensif.',
+      'Emploi':
+          'Poste à pourvoir immédiatement. Contrat à durée indéterminée (CDI). '
+          'Profil recherché : expérience minimum 3 ans dans le domaine. '
+          'Avantages : salaire compétitif, transport, assurance maladie. '
+          'Envoyer CV + lettre de motivation à l\'adresse indiquée. '
+          'Seuls les profils retenus seront contactés.',
+      'Services':
+          'Service disponible 7j/7 dans tout Kinshasa. '
+          'Devis gratuit et sans engagement. Travail soigné et ponctuel, '
+          'références disponibles sur demande. '
+          'Paiement après prestation. Contactez-nous pour un rendez-vous rapide.',
+    };
+    return descs[ad.category] ??
+        'Article disponible à la vente. Contactez le vendeur pour plus d\'informations. '
+            'Visite et test possible avant achat. Prix indiqué ferme sauf négociation convenue.';
+  }
+
+  List<Widget> _buildTags(AdModel ad) {
+    final tags = <String>[];
+    if (ad.isVerified) tags.add('Vendeur vérifié');
+    if (ad.isUrgent) tags.add('Vente urgente');
+    if (!ad.isFree && !ad.isNegotiable) tags.add('Prix fixe');
+    if (ad.isNegotiable) tags.add('Négociable');
+    if (ad.isAvailableOnline) tags.add('Transaction en ligne');
+    tags.add(ad.category);
+    tags.add('RD Congo');
+
+    return tags
+        .map((t) => Container(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              decoration: BoxDecoration(
+                color: AppColors.background,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: AppColors.divider),
+              ),
+              child: Text(
+                t,
+                style: const TextStyle(
+                    fontSize: 11.5,
+                    color: AppColors.textSecondary,
+                    fontWeight: FontWeight.w500),
+              ),
+            ))
+        .toList();
+  }
+
+  // ─── Vendeur ────────────────────────────────────────────────────
+  Widget _buildSellerCard(AdModel ad) {
+    final initials = ad.sellerName.isNotEmpty
+        ? ad.sellerName.trim().split(' ').map((w) => w[0]).take(2).join()
+        : 'VD';
+
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Vendeur',
+            style: TextStyle(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+              color: AppColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Profil ligne
+          Row(
+            children: [
+              // Avatar
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [_catColor, _catColor.withValues(alpha: 0.6)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: Text(
+                    initials.toUpperCase(),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            ad.sellerName.isNotEmpty
+                                ? ad.sellerName
+                                : 'Vendeur particulier',
+                            style: const TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: AppColors.textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        if (ad.isVerified) ...[
+                          const SizedBox(width: 5),
+                          const Icon(Icons.verified_rounded,
+                              size: 16, color: AppColors.badgeVerified),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        const Icon(Icons.access_time_outlined,
+                            size: 12, color: AppColors.textLight),
+                        const SizedBox(width: 4),
+                        const Text(
+                          'Répond généralement en moins d\'1h',
+                          style: TextStyle(
+                              fontSize: 11.5, color: AppColors.textLight),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    // étoiles fictives
+                    Row(
+                      children: [
+                        ...List.generate(
+                          5,
+                          (i) => Icon(
+                            i < 4
+                                ? Icons.star_rounded
+                                : Icons.star_half_rounded,
+                            size: 13,
+                            color: AppColors.badgeTopAd,
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        const Text(
+                          '4.5 (23 avis)',
+                          style: TextStyle(
+                              fontSize: 11, color: AppColors.textLight),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              // Bouton voir profil
+              OutlinedButton(
+                onPressed: () {},
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryGreen,
+                  side: const BorderSide(color: AppColors.primaryGreen),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(8)),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 6),
+                  textStyle: const TextStyle(
+                      fontSize: 12, fontWeight: FontWeight.w600),
+                ),
+                child: const Text('Profil'),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          // Stats vendeur
+          Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: AppColors.background,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: IntrinsicHeight(
+              child: Row(
+                children: [
+                  _SellerStat(value: '14', label: 'Annonces'),
+                  const VerticalDivider(
+                      width: 1, color: AppColors.divider, indent: 4, endIndent: 4),
+                  _SellerStat(value: '98%', label: 'Taux réponse'),
+                  const VerticalDivider(
+                      width: 1, color: AppColors.divider, indent: 4, endIndent: 4),
+                  _SellerStat(value: 'Kinshasa', label: 'Localisation'),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          // Boutons contact principaux
+          Row(
+            children: [
+              Expanded(
+                child: _ContactBtn(
+                  icon: Icons.phone_outlined,
+                  label: 'Appeler',
+                  color: AppColors.primaryGreen,
+                  onTap: _callSeller,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _ContactBtn(
+                  icon: Icons.chat_bubble_outline_rounded,
+                  label: 'Message',
+                  color: AppColors.accentOrange,
+                  onTap: _messageSeller,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          // WhatsApp
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _whatsappSeller,
+              icon: const Icon(Icons.message_outlined, size: 18),
+              label: const Text('Contacter via WhatsApp'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: const Color(0xFF25D366),
+                side: const BorderSide(color: Color(0xFF25D366)),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                textStyle: const TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w600),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Sécurité ───────────────────────────────────────────────────
+  Widget _buildSafetyCard() {
+    final tips = [
+      _SafetyTip(
+        icon: Icons.handshake_outlined,
+        text: 'Rencontrez le vendeur dans un lieu public animé',
+      ),
+      _SafetyTip(
+        icon: Icons.visibility_outlined,
+        text: 'Inspectez l\'article avant tout paiement',
+      ),
+      _SafetyTip(
+        icon: Icons.money_off_outlined,
+        text: 'N\'envoyez jamais d\'argent à l\'avance',
+      ),
+      _SafetyTip(
+        icon: Icons.group_outlined,
+        text: 'Si possible, venez accompagné d\'un proche',
+      ),
+    ];
+    return Container(
+      color: Colors.white,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.security_outlined,
+                    color: AppColors.primaryGreen, size: 20),
+              ),
+              const SizedBox(width: 10),
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Conseils de sécurité',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.textPrimary,
+                    ),
+                  ),
+                  Text(
+                    'Pour votre protection',
+                    style: TextStyle(
+                        fontSize: 11.5, color: AppColors.textLight),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          ...tips.map((t) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: AppColors.primaryGreen.withValues(alpha: 0.07),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Icon(t.icon,
+                          size: 16, color: AppColors.primaryGreen),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text(
+                          t.text,
+                          style: const TextStyle(
+                              fontSize: 13,
+                              color: AppColors.textSecondary,
+                              height: 1.4),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              )),
+          const SizedBox(height: 4),
+          GestureDetector(
+            onTap: () {},
+            child: const Row(
+              children: [
+                Text(
+                  'En savoir plus sur la sécurité',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: AppColors.primaryGreen,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                SizedBox(width: 2),
+                Icon(Icons.arrow_forward_ios_rounded,
+                    size: 12, color: AppColors.primaryGreen),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Annonces similaires ────────────────────────────────────────
+  Widget _buildSimilarSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Annonces similaires',
+                    style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w800,
+                      color: AppColors.textPrimary,
+                      letterSpacing: -0.2,
+                    ),
+                  ),
+                  Text(
+                    'Dans la catégorie ${widget.ad.category}',
+                    style: const TextStyle(
+                        fontSize: 11.5, color: AppColors.textLight),
+                  ),
+                ],
+              ),
+              GestureDetector(
+                onTap: () => Navigator.of(context).pop(),
+                child: const Text(
+                  'Voir tout',
+                  style: TextStyle(
+                      fontSize: 13,
+                      color: AppColors.primaryGreen,
+                      fontWeight: FontWeight.w600),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(
+          height: 230,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            itemCount: _similar.length,
+            itemBuilder: (_, i) {
+              final sim = _similar[i];
+              return GestureDetector(
+                onTap: () => Navigator.of(context).pushReplacement(
+                  MaterialPageRoute(
+                      builder: (_) => DetailScreen(ad: sim)),
+                ),
+                child: Container(
+                  width: 158,
+                  margin: const EdgeInsets.symmetric(horizontal: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 8,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Image
+                      ClipRRect(
+                        borderRadius: const BorderRadius.vertical(
+                            top: Radius.circular(12)),
+                        child: Image.network(
+                          sim.imageUrl,
+                          height: 110,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            height: 110,
+                            color: AppColors.background,
+                            child: const Icon(Icons.image_outlined,
+                                color: AppColors.textLight),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              sim.title,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.textPrimary,
+                                height: 1.3,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              sim.priceDisplay,
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w800,
+                                color: AppColors.primaryGreen,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                const Icon(Icons.location_on_outlined,
+                                    size: 10, color: AppColors.textLight),
+                                const SizedBox(width: 2),
+                                Flexible(
+                                  child: Text(
+                                    sim.location.split(',').first,
+                                    style: const TextStyle(
+                                        fontSize: 10.5,
+                                        color: AppColors.textLight),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ─── Bottom CTAs ────────────────────────────────────────────────
+  Widget _buildBottomCTAs(AdModel ad) {
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.08),
+            blurRadius: 12,
+            offset: const Offset(0, -3),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          // Favori + Partager
+          _BottomAction(
+            icon: _isFav
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            iconColor: _isFav ? Colors.red : AppColors.textSecondary,
+            label: 'Favoris',
+            onTap: () => setState(() => _isFav = !_isFav),
+          ),
+          const SizedBox(width: 8),
+          _BottomAction(
+            icon: Icons.share_outlined,
+            label: 'Partager',
+            onTap: _share,
+          ),
+          const SizedBox(width: 12),
+          // Bouton Contacter principal
+          Expanded(
+            flex: 3,
+            child: ElevatedButton.icon(
+              onPressed: _callSeller,
+              icon: const Icon(Icons.phone_rounded, size: 18),
+              label: const Text('Contacter le vendeur'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                textStyle: const TextStyle(
+                    fontSize: 14, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // ─── Actions ────────────────────────────────────────────────────
+  void _callSeller() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.phone_rounded, color: Colors.white, size: 18),
+            const SizedBox(width: 8),
+            Text('Appel vers ${widget.ad.sellerName}…'),
+          ],
+        ),
+        backgroundColor: AppColors.primaryGreen,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(12),
+      ),
+    );
+  }
+
+  void _messageSeller() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.chat_bubble_outline_rounded,
+                color: Colors.white, size: 18),
+            SizedBox(width: 8),
+            Text('Ouverture de la messagerie…'),
+          ],
+        ),
+        backgroundColor: AppColors.accentOrange,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(12),
+      ),
+    );
+  }
+
+  void _whatsappSeller() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.message_outlined, color: Colors.white, size: 18),
+            SizedBox(width: 8),
+            Text('Redirection vers WhatsApp…'),
+          ],
+        ),
+        backgroundColor: const Color(0xFF25D366),
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(12),
+      ),
+    );
+  }
+
+  void _share() {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.share_outlined, color: Colors.white, size: 18),
+            SizedBox(width: 8),
+            Text('Lien copié dans le presse-papier'),
+          ],
+        ),
+        backgroundColor: AppColors.textPrimary,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        margin: const EdgeInsets.all(12),
+        action: SnackBarAction(
+          label: 'OK',
+          textColor: AppColors.accentOrange,
+          onPressed: () {},
+        ),
+      ),
+    );
+    Clipboard.setData(
+      ClipboardData(text: 'https://tictac.cd/annonce/${widget.ad.id}'),
+    );
+  }
+
+  void _showReportSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (_) => SafeArea(
+        top: false,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Options',
+                style: TextStyle(
+                    fontSize: 16, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 12),
+              ...[
+                _SheetOption(
+                  icon: Icons.flag_outlined,
+                  label: 'Signaler cette annonce',
+                  onTap: () {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                          content: Text(
+                              'Signalement envoyé. Merci de votre vigilance.')),
+                    );
+                  },
+                ),
+                _SheetOption(
+                  icon: Icons.block_outlined,
+                  label: 'Bloquer ce vendeur',
+                  onTap: () => Navigator.pop(context),
+                ),
+                _SheetOption(
+                  icon: Icons.copy_outlined,
+                  label: 'Copier le lien',
+                  onTap: () {
+                    Navigator.pop(context);
+                    _share();
+                  },
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ════════════════════════════════════════════════════════════════════════════════
+//  SOUS-WIDGETS PRIVÉS
+// ════════════════════════════════════════════════════════════════════════════════
+
+class _PhotoSlide extends StatelessWidget {
+  final String url;
+  const _PhotoSlide({required this.url});
+
+  @override
+  Widget build(BuildContext context) => Image.network(
+        url,
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        errorBuilder: (_, __, ___) => Container(
+          color: Colors.grey.shade200,
+          child: const Center(
+            child: Icon(Icons.image_not_supported_outlined,
+                size: 48, color: Colors.grey),
+          ),
+        ),
+      );
+}
+
+class _PhotoDots extends StatelessWidget {
+  final int count;
+  final int current;
+  const _PhotoDots({required this.count, required this.current});
+
+  @override
+  Widget build(BuildContext context) => Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: List.generate(
+          count,
+          (i) => AnimatedContainer(
+            duration: const Duration(milliseconds: 250),
+            margin: const EdgeInsets.symmetric(horizontal: 3),
+            width: current == i ? 20 : 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: current == i
+                  ? Colors.white
+                  : Colors.white.withValues(alpha: 0.4),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          ),
+        ),
+      );
+}
+
+class _CircleAction extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final VoidCallback onTap;
+  const _CircleAction(
+      {required this.icon, this.iconColor, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          width: 36,
+          height: 36,
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.45),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: iconColor ?? Colors.white, size: 18),
+        ),
+      );
+}
+
+class _Badge extends StatelessWidget {
+  final String label;
+  final IconData icon;
+  final Color color;
+  const _Badge(
+      {required this.label, required this.icon, required this.color});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding:
+            const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(6),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 11, color: Colors.white),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 0.4),
+            ),
+          ],
+        ),
+      );
+}
+
+class _ContactBtn extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final Color color;
+  final VoidCallback onTap;
+  const _ContactBtn(
+      {required this.icon,
+      required this.label,
+      required this.color,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => ElevatedButton.icon(
+        onPressed: onTap,
+        icon: Icon(icon, size: 18),
+        label: Text(label),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: color,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          textStyle:
+              const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+        ),
+      );
+}
+
+class _SellerStat extends StatelessWidget {
+  final String value;
+  final String label;
+  const _SellerStat({required this.value, required this.label});
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              value,
+              style: const TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              label,
+              style: const TextStyle(
+                  fontSize: 10.5, color: AppColors.textLight),
+            ),
+          ],
+        ),
+      );
+}
+
+class _BottomAction extends StatelessWidget {
+  final IconData icon;
+  final Color? iconColor;
+  final String label;
+  final VoidCallback onTap;
+  const _BottomAction(
+      {required this.icon,
+      this.iconColor,
+      required this.label,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            border: Border.all(color: AppColors.divider),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(icon,
+                  color: iconColor ?? AppColors.textSecondary,
+                  size: 20),
+              const SizedBox(height: 2),
+              Text(
+                label,
+                style: const TextStyle(
+                    fontSize: 9.5, color: AppColors.textLight),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
+class _SafetyTip {
+  final IconData icon;
+  final String text;
+  const _SafetyTip({required this.icon, required this.text});
+}
+
+class _SheetOption extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+  const _SheetOption(
+      {required this.icon,
+      required this.label,
+      required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => ListTile(
+        leading: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(
+            color: AppColors.background,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: Icon(icon, size: 19, color: AppColors.textSecondary),
+        ),
+        title:
+            Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+        trailing: const Icon(Icons.chevron_right,
+            size: 18, color: AppColors.textLight),
+        onTap: onTap,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(10)),
+      );
+}

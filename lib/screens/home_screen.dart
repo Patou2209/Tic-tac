@@ -4,6 +4,8 @@ import '../models/ad_model.dart';
 import '../widgets/search_bar_widget.dart';
 import '../widgets/ad_card.dart';
 import '../widgets/category_grid.dart';
+import 'listing_screen.dart';
+import 'detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -337,7 +339,15 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: CategoryGrid(categories: sampleCategories),
+            child: CategoryGrid(
+              categories: sampleCategories,
+              onCategoryTap: (cat) => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ListingScreen(category: cat),
+                ),
+              ),
+            ),
           ),
         ],
       ),
@@ -400,7 +410,15 @@ class _HomeScreenState extends State<HomeScreen> {
               width: 186,
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: GestureDetector(
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DetailScreen(ad: sampleFeaturedAds[i]),
+                  ),
+                ),
                 child: AdCard(ad: sampleFeaturedAds[i]),
+              ),
               ),
             ),
           ),
@@ -471,7 +489,15 @@ class _HomeScreenState extends State<HomeScreen> {
           mainAxisSpacing: 9,
         ),
         itemCount: sampleRecentAds.length,
-        itemBuilder: (_, i) => AdCard(ad: sampleRecentAds[i]),
+        itemBuilder: (_, i) => GestureDetector(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => DetailScreen(ad: sampleRecentAds[i]),
+            ),
+          ),
+          child: AdCard(ad: sampleRecentAds[i]),
+        ),
       ),
     );
   }
