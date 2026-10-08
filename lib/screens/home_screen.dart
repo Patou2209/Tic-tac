@@ -83,13 +83,17 @@ class _HomeScreenState extends State<HomeScreen> {
               floating: true,
               snap: true,
               expandedHeight: 0,
-              collapsedHeight: 58,
+              collapsedHeight: 64,
+              toolbarHeight: 64,
               backgroundColor: AppColors.primaryGreen,
               surfaceTintColor: Colors.transparent,
               shadowColor: Colors.black.withValues(alpha: 0.2),
               elevation: innerBoxIsScrolled ? 4 : 0,
-              title: _AppBarTitle(showSearch: _showCompactSearch),
-              titleSpacing: 12,
+              title: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: _AppBarTitle(showSearch: _showCompactSearch),
+              ),
+              titleSpacing: 14,
               actions: [
                 IconButton(
                   tooltip: 'Notifications',
