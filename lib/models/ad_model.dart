@@ -42,6 +42,7 @@ class AdModel {
   final DateTime createdAt;
   final String userId;
   final String status;
+  final String currency; // 'FC' ou 'USD'
 
   AdModel({
     required this.id,
@@ -64,6 +65,7 @@ class AdModel {
     DateTime? createdAt,
     this.userId = '',
     this.status = AdStatus.active,
+    this.currency = 'FC',
   }) : createdAt = createdAt ?? DateTime.now();
 
   bool get isActive => status == AdStatus.active;
@@ -73,12 +75,12 @@ class AdModel {
     if (isFree) return 'Gratuit';
     if (isNegotiable) return 'À négocier';
     if (price != null) {
-      // Format: 1.500.000 FC
+      // Format: 1.500.000 FC  ou  1.500 \$
       final formatted = price!.toInt().toString().replaceAllMapped(
         RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
         (m) => '${m[1]}.',
       );
-      return '$formatted FC';
+      return currency == 'USD' ? '$formatted \$' : '$formatted FC';
     }
     return 'Prix non précisé';
   }

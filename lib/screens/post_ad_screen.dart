@@ -32,6 +32,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
   String? _category;
   String _city = kDefaultCity;
   String _priceType = 'fixed'; // fixed | negotiable | free
+  String _currency = 'FC'; // FC | USD
   bool _busy = false;
   String? _error;
 
@@ -44,6 +45,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
     if (ad != null) {
       _titleCtrl.text = ad.title;
       _descCtrl.text = ad.description;
+      _currency = ad.currency;
       if (ad.isFree) {
         _priceType = 'free';
       } else if (ad.isNegotiable) {
@@ -171,6 +173,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         category: _category!,
         location: _city,
         photos: photoUris,
+        currency: _currency,
       );
     } else {
       // Récupérer le profil pour nom + téléphone WhatsApp
@@ -193,6 +196,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         sellerPhone: sellerPhone,
         userId: user?.uid ?? '',
         photos: photoUris,
+        currency: _currency,
       );
     }
 
@@ -291,11 +295,29 @@ class _PostAdScreenState extends State<PostAdScreen> {
               ]),
               if (_priceType == 'fixed') ...[
                 const SizedBox(height: 10),
+                // Sélecteur de devise : FC ou USD
+                Row(children: [
+                  const Icon(Icons.payments_outlined,
+                      size: 16, color: AppColors.textSecondary),
+                  const SizedBox(width: 6),
+                  const Text('Devise :',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600,
+                          color: AppColors.textSecondary)),
+                  const SizedBox(width: 10),
+                  _currencyChip('FC', 'Franc Congolais'),
+                  const SizedBox(width: 8),
+                  _currencyChip('USD', 'Dollar US'),
+                ]),
+                const SizedBox(height: 10),
                 TextField(
                   controller: _priceCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: _dec('Montant en Francs Congolais (FC)')
-                      .copyWith(suffixText: 'FC'),
+                  decoration: _dec(_currency == 'USD'
+                          ? 'Montant en Dollars US'
+                          : 'Montant en Francs Congolais')
+                      .copyWith(suffixText: _currency == 'USD' ? '\$' : 'FC'),
                 ),
               ],
               const SizedBox(height: 16),
@@ -539,6 +561,47 @@ class _PostAdScreenState extends State<PostAdScreen> {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
       );
+
+  Widget _currencyChip(String value, String tooltip) {
+    final selected = _currency == value;
+    return Tooltip(
+      message: tooltip,
+      child: GestureDetector(
+        onTap: () => setState(() => _currency = value),
+        child: Container(
+          padding:
+              const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primaryGreen
+                : AppColors.primaryGreen.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+                color: selected
+                    ? AppColors.primaryGreen
+                    : AppColors.divider),
+          ),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(
+              value == 'USD'
+                  ? Icons.attach_money_rounded
+                  : Icons.money_rounded,
+              size: 15,
+              color: selected ? Colors.white : AppColors.primaryGreen,
+            ),
+            const SizedBox(width: 4),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                    color: selected
+                        ? Colors.white
+                        : AppColors.textSecondary)),
+          ]),
+        ),
+      ),
+    );
+  }
 
   Widget _priceChip(String value, String label) {
     final selected = _priceType == value;

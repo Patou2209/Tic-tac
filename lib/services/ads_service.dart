@@ -110,6 +110,7 @@ class AdsService {
     required String category,
     required String location,
     List<String> photos = const [],
+    String currency = 'FC',
   }) async {
     try {
       await _db.collection('ads').doc(adId).update({
@@ -122,6 +123,7 @@ class AdsService {
         'location': location,
         'photos': photos,
         'image_url': photos.isNotEmpty ? photos.first : '',
+        'currency': currency,
       });
       _cache = null;
       return null;
@@ -200,6 +202,7 @@ class AdsService {
         createdAt: created,
         userId: (data['user_id'] as String?) ?? '',
         status: (data['status'] as String?) ?? AdStatus.active,
+        currency: (data['currency'] as String?) ?? 'FC',
       );
     } catch (e) {
       if (kDebugMode) debugPrint('AdsService parse error for $id: $e');
@@ -230,6 +233,7 @@ class AdsService {
     required String sellerPhone,
     required String userId,
     List<String> photos = const [],
+    String currency = 'FC',
   }) async {
     try {
       await _db.collection('ads').add({
@@ -250,6 +254,7 @@ class AdsService {
         'is_verified': false,
         'is_available_online': false,
         'status': AdStatus.active,
+        'currency': currency,
         'created_at': FieldValue.serverTimestamp(),
       });
       // Invalider le cache pour que la nouvelle annonce apparaisse
