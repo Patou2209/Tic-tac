@@ -1,4 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
@@ -17,7 +20,12 @@ class _PostAdScreenState extends State<PostAdScreen> {
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
-  final _photoCtrl = TextEditingController();
+
+  static const int kMaxPhotos = 4;
+  static const int kMinPhotos = 2;
+
+  final ImagePicker _picker = ImagePicker();
+  final List<Uint8List> _photos = []; // photos sélectionnées (max 4)
 
   String? _category;
   String _city = kDefaultCity;
@@ -30,8 +38,49 @@ class _PostAdScreenState extends State<PostAdScreen> {
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _priceCtrl.dispose();
-    _photoCtrl.dispose();
     super.dispose();
+  }
+
+  // ── Sélection de photos depuis la galerie du téléphone ────────
+  Future<void> _pickPhotos() async {
+    final remaining = kMaxPhotos - _photos.length;
+    if (remaining <= 0) return;
+    try {
+      final files = await _picker.pickMultiImage(
+        maxWidth: 900,
+        maxHeight: 900,
+        imageQuality: 60,
+        limit: remaining,
+      );
+      if (files.isEmpty) return;
+      for (final f in files.take(remaining)) {
+        final bytes = await f.readAsBytes();
+        // Sécurité : limiter le poids d'une photo (Firestore max 1 Mo/doc)
+        if (bytes.lengthInBytes > 220 * 1024) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                content: Text(
+                    'Une photo trop lourde a été ignorée (max ~200 Ko après compression).'),
+                backgroundColor: AppColors.accentOrange,
+              ),
+            );
+          }
+          continue;
+        }
+        _photos.add(bytes);
+      }
+      if (mounted) setState(() => _error = null);
+    } catch (e) {
+      if (mounted) {
+        setState(() =>
+            _error = 'Impossible d\'ouvrir la galerie. Réessayez.');
+      }
+    }
+  }
+
+  void _removePhoto(int index) {
+    setState(() => _photos.removeAt(index));
   }
 
   Future<void> _submit() async {
@@ -55,6 +104,11 @@ class _PostAdScreenState extends State<PostAdScreen> {
       setState(() => _error = 'Veuillez indiquer un prix.');
       return;
     }
+    if (_photos.length < kMinPhotos) {
+      setState(() => _error =
+          'Ajoutez au moins $kMinPhotos photos de votre article (${_photos.length}/$kMinPhotos).');
+      return;
+    }
 
     setState(() {
       _busy = true;
@@ -69,7 +123,11 @@ class _PostAdScreenState extends State<PostAdScreen> {
         'Vendeur Tic-Tac';
     final sellerPhone = (profile?['phone'] as String?) ?? '';
 
-    final photoUrl = _photoCtrl.text.trim();
+    // Encoder les photos en data URI base64 (stockées dans Firestore)
+    final photoUris = _photos
+        .map((b) => 'data:image/jpeg;base64,${base64Encode(b)}')
+        .toList();
+
     final err = await AdsService.instance.publishAd(
       title: title,
       description: desc,
@@ -83,7 +141,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
       sellerName: sellerName,
       sellerPhone: sellerPhone,
       userId: user?.uid ?? '',
-      photos: photoUrl.isNotEmpty ? [photoUrl] : [],
+      photos: photoUris,
     );
 
     if (!mounted) return;
@@ -191,16 +249,18 @@ class _PostAdScreenState extends State<PostAdScreen> {
               ),
               const SizedBox(height: 10),
 
-              _label('Photo (URL — optionnel)'),
-              TextField(
-                controller: _photoCtrl,
-                keyboardType: TextInputType.url,
-                decoration: _dec('https://exemple.com/photo.jpg'),
-              ),
+              _label('Photos * (${_photos.length}/$kMaxPhotos — minimum $kMinPhotos)'),
+              _buildPhotoGrid(),
               const SizedBox(height: 6),
-              const Text(
-                '📷 L\'upload de photos depuis la galerie arrive bientôt.',
-                style: TextStyle(fontSize: 11.5, color: AppColors.textLight),
+              Text(
+                _photos.length < kMinPhotos
+                    ? '📷 Ajoutez au moins $kMinPhotos photos depuis votre galerie.'
+                    : '✅ ${_photos.length} photo${_photos.length > 1 ? 's' : ''} ajoutée${_photos.length > 1 ? 's' : ''}.',
+                style: TextStyle(
+                    fontSize: 11.5,
+                    color: _photos.length < kMinPhotos
+                        ? AppColors.textLight
+                        : AppColors.primaryGreen),
               ),
               const SizedBox(height: 18),
 
@@ -272,6 +332,99 @@ class _PostAdScreenState extends State<PostAdScreen> {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // ── Grille de photos : vignettes + bouton d'ajout ─────────────
+  Widget _buildPhotoGrid() {
+    return SizedBox(
+      height: 86,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (int i = 0; i < _photos.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(right: 10),
+              child: Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      _photos[i],
+                      width: 86,
+                      height: 86,
+                      fit: BoxFit.cover,
+                      gaplessPlayback: true,
+                    ),
+                  ),
+                  if (i == 0)
+                    Positioned(
+                      left: 4,
+                      bottom: 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 6, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: AppColors.primaryGreen,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: const Text('Principale',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w700)),
+                      ),
+                    ),
+                  Positioned(
+                    top: -6,
+                    right: -6,
+                    child: GestureDetector(
+                      onTap: () => _removePhoto(i),
+                      child: Container(
+                        padding: const EdgeInsets.all(3),
+                        decoration: const BoxDecoration(
+                          color: Colors.red,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.close_rounded,
+                            size: 14, color: Colors.white),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (_photos.length < kMaxPhotos)
+            GestureDetector(
+              onTap: _pickPhotos,
+              child: Container(
+                width: 86,
+                height: 86,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                      color: AppColors.primaryGreen.withValues(alpha: 0.4),
+                      width: 1.4),
+                ),
+                child: const Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add_photo_alternate_outlined,
+                        color: AppColors.primaryGreen, size: 26),
+                    SizedBox(height: 4),
+                    Text('Ajouter',
+                        style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryGreen)),
+                  ],
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }

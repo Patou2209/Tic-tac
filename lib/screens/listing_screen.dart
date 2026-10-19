@@ -3,6 +3,7 @@ import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../widgets/ad_card.dart';
+import '../widgets/ad_image.dart';
 import 'detail_screen.dart';
 
 // ─── Extended sample data for listing (repli local) ─────────────────────────────
@@ -826,17 +827,7 @@ class _ListAdCardState extends State<_ListAdCard> {
               SizedBox(
                 width: 118,
                 height: 118,
-                child: Image.network(
-                  widget.ad.imageUrl,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
-                    color: const Color(0xFFF0F0F0),
-                    child: const Center(
-                      child: Icon(Icons.image_not_supported_outlined,
-                          color: AppColors.textLight, size: 28),
-                    ),
-                  ),
-                ),
+                child: AdImage(widget.ad.imageUrl, fit: BoxFit.cover),
               ),
               if (widget.ad.isUrgent)
                 Positioned(

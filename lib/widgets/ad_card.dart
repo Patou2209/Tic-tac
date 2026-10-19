@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/ad_model.dart';
 import '../theme/app_theme.dart';
+import 'ad_image.dart';
 
 class AdCard extends StatefulWidget {
   final AdModel ad;
@@ -31,33 +32,7 @@ class _AdCardState extends State<AdCard> {
               children: [
                 AspectRatio(
                   aspectRatio: 4 / 3,
-                  child: Image.network(
-                    widget.ad.imageUrl,
-                    fit: BoxFit.cover,
-                    loadingBuilder: (_, child, progress) {
-                      if (progress == null) return child;
-                      return Container(
-                        color: const Color(0xFFF0F0F0),
-                        child: const Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: AppColors.primaryGreen,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    errorBuilder: (_, __, ___) => Container(
-                      color: const Color(0xFFF0F0F0),
-                      child: const Center(
-                        child: Icon(Icons.image_not_supported_outlined,
-                            color: AppColors.textLight, size: 32),
-                      ),
-                    ),
-                  ),
+                  child: AdImage(widget.ad.imageUrl, fit: BoxFit.cover),
                 ),
                 // badges — top-left
                 Positioned(

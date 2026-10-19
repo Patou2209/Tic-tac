@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
+import '../widgets/ad_image.dart';
 
 // ─── Extra photos pour le carrousel ────────────────────────────────────────────
 List<String> _buildPhotoUrls(AdModel ad) {
@@ -1016,17 +1017,11 @@ class _DetailScreenState extends State<DetailScreen> {
                       ClipRRect(
                         borderRadius: const BorderRadius.vertical(
                             top: Radius.circular(12)),
-                        child: Image.network(
+                        child: AdImage(
                           sim.imageUrl,
                           height: 110,
                           width: double.infinity,
                           fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            height: 110,
-                            color: AppColors.background,
-                            child: const Icon(Icons.image_outlined,
-                                color: AppColors.textLight),
-                          ),
                         ),
                       ),
                       Padding(
@@ -1302,18 +1297,11 @@ class _PhotoSlide extends StatelessWidget {
   const _PhotoSlide({required this.url});
 
   @override
-  Widget build(BuildContext context) => Image.network(
+  Widget build(BuildContext context) => AdImage(
         url,
         fit: BoxFit.cover,
         width: double.infinity,
         height: double.infinity,
-        errorBuilder: (_, __, ___) => Container(
-          color: Colors.grey.shade200,
-          child: const Center(
-            child: Icon(Icons.image_not_supported_outlined,
-                size: 48, color: Colors.grey),
-          ),
-        ),
       );
 }
 
