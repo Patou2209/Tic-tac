@@ -4,7 +4,8 @@ import '../theme/app_theme.dart';
 
 class AdCard extends StatefulWidget {
   final AdModel ad;
-  const AdCard({super.key, required this.ad});
+  final VoidCallback? onTap;
+  const AdCard({super.key, required this.ad, this.onTap});
 
   @override
   State<AdCard> createState() => _AdCardState();
@@ -21,7 +22,7 @@ class _AdCardState extends State<AdCard> {
       shadowColor: Colors.black.withValues(alpha: 0.07),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
       child: InkWell(
-        onTap: () {},
+        onTap: widget.onTap,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

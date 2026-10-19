@@ -554,9 +554,9 @@ class _ListingScreenState extends State<ListingScreen> {
           mainAxisSpacing: 9,
         ),
         itemCount: ads.length,
-        itemBuilder: (_, i) => GestureDetector(
+        itemBuilder: (_, i) => AdCard(
+          ad: ads[i],
           onTap: () => _openDetail(ads[i]),
-          child: AdCard(ad: ads[i]),
         ),
       );
     }

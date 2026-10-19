@@ -2,11 +2,13 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
+import '../services/auth_service.dart';
 import '../widgets/search_bar_widget.dart';
 import '../widgets/ad_card.dart';
 import '../widgets/category_grid.dart';
 import 'listing_screen.dart';
 import 'detail_screen.dart';
+import 'account_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -452,14 +454,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     width: 186,
                     child: Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 4),
-                      child: GestureDetector(
+                      child: AdCard(
+                        ad: _featuredAds[i],
                         onTap: () => Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) => DetailScreen(ad: _featuredAds[i]),
                           ),
                         ),
-                        child: AdCard(ad: _featuredAds[i]),
                       ),
                     ),
                   ),
@@ -572,14 +574,14 @@ class _HomeScreenState extends State<HomeScreen> {
               mainAxisSpacing: 9,
             ),
             itemCount: _recentAds.length,
-            itemBuilder: (_, i) => GestureDetector(
+            itemBuilder: (_, i) => AdCard(
+              ad: _recentAds[i],
               onTap: () => Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => DetailScreen(ad: _recentAds[i]),
                 ),
               ),
-              child: AdCard(ad: _recentAds[i]),
             ),
           ),
         ],
@@ -741,7 +743,15 @@ class _HomeScreenState extends State<HomeScreen> {
             _NavItem(3, Icons.person_outline_rounded,
                 Icons.person_rounded, 'Compte', _bottomNavIndex, (i) {
               setState(() => _bottomNavIndex = i);
-              _showLoginSheet(context);
+              if (AuthService.instance.isLoggedIn) {
+                // Déjà connecté → ouvrir directement Mon Compte
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const AccountScreen()),
+                );
+              } else {
+                _showLoginSheet(context);
+              }
             }),
           ],
         ),
@@ -1091,6 +1101,44 @@ class _LoginSheet extends StatefulWidget {
 
 class _LoginSheetState extends State<_LoginSheet> {
   bool _obscure = true;
+  bool _busy = false;
+  String? _error;
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _emailCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final email = _emailCtrl.text.trim();
+    final pass = _passCtrl.text;
+    if (email.isEmpty || pass.isEmpty) {
+      setState(() => _error = 'Veuillez remplir tous les champs.');
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final err = await AuthService.instance.signIn(email, pass);
+    if (!mounted) return;
+    if (err != null) {
+      setState(() {
+        _busy = false;
+        _error = err;
+      });
+      return;
+    }
+    // ✅ Succès → fermer le sheet puis rediriger vers Mon Compte
+    Navigator.of(context).pop();
+    Navigator.of(context).push(
+      MaterialPageRoute(builder: (_) => const AccountScreen()),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1164,6 +1212,7 @@ class _LoginSheetState extends State<_LoginSheet> {
                 hint: 'votre@email.com',
                 icon: Icons.email_outlined,
                 keyboardType: TextInputType.emailAddress,
+                controller: _emailCtrl,
               ),
               const SizedBox(height: 12),
               // password
@@ -1172,6 +1221,7 @@ class _LoginSheetState extends State<_LoginSheet> {
                 hint: '••••••••',
                 icon: Icons.lock_outlined,
                 obscure: _obscure,
+                controller: _passCtrl,
                 suffix: IconButton(
                   icon: Icon(
                       _obscure
@@ -1194,11 +1244,34 @@ class _LoginSheetState extends State<_LoginSheet> {
                 ),
               ),
               const SizedBox(height: 4),
+              // erreur
+              if (_error != null)
+                Container(
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.error_outline_rounded,
+                          size: 17, color: Colors.red),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(_error!,
+                            style: const TextStyle(
+                                fontSize: 12.5, color: Colors.red)),
+                      ),
+                    ],
+                  ),
+                ),
               // CTA
               SizedBox(
                 height: 50,
                 child: ElevatedButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: _busy ? null : _submit,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryGreen,
                     foregroundColor: Colors.white,
@@ -1206,9 +1279,15 @@ class _LoginSheetState extends State<_LoginSheet> {
                     shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12)),
                   ),
-                  child: const Text('Se connecter',
-                      style: TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w700)),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.4, color: Colors.white))
+                      : const Text('Se connecter',
+                          style: TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
               ),
               const SizedBox(height: 18),
@@ -1399,6 +1478,7 @@ class _FormField extends StatelessWidget {
   final bool obscure;
   final TextInputType? keyboardType;
   final Widget? suffix;
+  final TextEditingController? controller;
 
   const _FormField({
     required this.label,
@@ -1407,6 +1487,7 @@ class _FormField extends StatelessWidget {
     this.obscure = false,
     this.keyboardType,
     this.suffix,
+    this.controller,
   });
 
   @override
@@ -1421,6 +1502,7 @@ class _FormField extends StatelessWidget {
                 color: AppColors.textPrimary)),
         const SizedBox(height: 6),
         TextField(
+          controller: controller,
           obscureText: obscure,
           keyboardType: keyboardType,
           decoration: InputDecoration(
