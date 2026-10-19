@@ -7,10 +7,12 @@ import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
-/// Écran de publication d'annonce.
+/// Écran de publication / modification d'annonce.
 /// Le numéro WhatsApp du profil est utilisé comme contact vendeur.
+/// Si [editAd] est fourni, l'écran passe en mode édition.
 class PostAdScreen extends StatefulWidget {
-  const PostAdScreen({super.key});
+  final AdModel? editAd;
+  const PostAdScreen({super.key, this.editAd});
 
   @override
   State<PostAdScreen> createState() => _PostAdScreenState();
@@ -32,6 +34,43 @@ class _PostAdScreenState extends State<PostAdScreen> {
   String _priceType = 'fixed'; // fixed | negotiable | free
   bool _busy = false;
   String? _error;
+
+  bool get _isEdit => widget.editAd != null;
+
+  @override
+  void initState() {
+    super.initState();
+    final ad = widget.editAd;
+    if (ad != null) {
+      _titleCtrl.text = ad.title;
+      _descCtrl.text = ad.description;
+      if (ad.isFree) {
+        _priceType = 'free';
+      } else if (ad.isNegotiable) {
+        _priceType = 'negotiable';
+      } else {
+        _priceType = 'fixed';
+        if (ad.price != null) {
+          _priceCtrl.text = ad.price!.toInt().toString();
+        }
+      }
+      if (sampleCategories.any((c) => c.name == ad.category)) {
+        _category = ad.category;
+      }
+      if (rdcCities.contains(ad.location)) {
+        _city = ad.location;
+      }
+      // Décoder les photos base64 existantes
+      for (final p in ad.photos) {
+        if (p.startsWith('data:image')) {
+          try {
+            final b64 = p.substring(p.indexOf(',') + 1);
+            _photos.add(base64Decode(b64));
+          } catch (_) {}
+        }
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -115,34 +154,47 @@ class _PostAdScreenState extends State<PostAdScreen> {
       _error = null;
     });
 
-    // Récupérer le profil pour nom + téléphone WhatsApp
-    final user = AuthService.instance.currentUser;
-    final profile = await AuthService.instance.fetchProfile();
-    final sellerName = (profile?['name'] as String?) ??
-        user?.displayName ??
-        'Vendeur Tic-Tac';
-    final sellerPhone = (profile?['phone'] as String?) ?? '';
-
     // Encoder les photos en data URI base64 (stockées dans Firestore)
     final photoUris = _photos
         .map((b) => 'data:image/jpeg;base64,${base64Encode(b)}')
         .toList();
 
-    final err = await AdsService.instance.publishAd(
-      title: title,
-      description: desc,
-      price: _priceType == 'fixed' ? double.tryParse(priceTxt) : null,
-      isNegotiable: _priceType == 'negotiable',
-      isFree: _priceType == 'free',
-      category: _category!,
-      location: 'RD Congo, $_city'.replaceFirst('RD Congo, ', '') == _city
-          ? _city
-          : _city,
-      sellerName: sellerName,
-      sellerPhone: sellerPhone,
-      userId: user?.uid ?? '',
-      photos: photoUris,
-    );
+    String? err;
+    if (_isEdit) {
+      err = await AdsService.instance.updateAd(
+        adId: widget.editAd!.id,
+        title: title,
+        description: desc,
+        price: _priceType == 'fixed' ? double.tryParse(priceTxt) : null,
+        isNegotiable: _priceType == 'negotiable',
+        isFree: _priceType == 'free',
+        category: _category!,
+        location: _city,
+        photos: photoUris,
+      );
+    } else {
+      // Récupérer le profil pour nom + téléphone WhatsApp
+      final user = AuthService.instance.currentUser;
+      final profile = await AuthService.instance.fetchProfile();
+      final sellerName = (profile?['name'] as String?) ??
+          user?.displayName ??
+          'Vendeur Tic-Tac';
+      final sellerPhone = (profile?['phone'] as String?) ?? '';
+
+      err = await AdsService.instance.publishAd(
+        title: title,
+        description: desc,
+        price: _priceType == 'fixed' ? double.tryParse(priceTxt) : null,
+        isNegotiable: _priceType == 'negotiable',
+        isFree: _priceType == 'free',
+        category: _category!,
+        location: _city,
+        sellerName: sellerName,
+        sellerPhone: sellerPhone,
+        userId: user?.uid ?? '',
+        photos: photoUris,
+      );
+    }
 
     if (!mounted) return;
     if (err != null) {
@@ -154,8 +206,16 @@ class _PostAdScreenState extends State<PostAdScreen> {
     }
     Navigator.of(context).pop(true);
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('🎉 Votre annonce est publiée !'),
+      SnackBar(
+        content: Row(children: [
+          const Icon(Icons.check_circle_rounded,
+              color: Colors.white, size: 18),
+          const SizedBox(width: 8),
+          Expanded(
+              child: Text(_isEdit
+                  ? 'Annonce modifiée avec succès !'
+                  : 'Votre annonce est publiée !')),
+        ]),
         backgroundColor: AppColors.primaryGreen,
       ),
     );
@@ -169,8 +229,9 @@ class _PostAdScreenState extends State<PostAdScreen> {
         backgroundColor: Colors.white,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
-        title: const Text('Publier une annonce',
-            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        title: Text(_isEdit ? 'Modifier l\'annonce' : 'Publier une annonce',
+            style: const TextStyle(
+                fontWeight: FontWeight.w800, fontSize: 17)),
         centerTitle: true,
       ),
       body: SafeArea(
@@ -252,16 +313,30 @@ class _PostAdScreenState extends State<PostAdScreen> {
               _label('Photos * (${_photos.length}/$kMaxPhotos — minimum $kMinPhotos)'),
               _buildPhotoGrid(),
               const SizedBox(height: 6),
-              Text(
-                _photos.length < kMinPhotos
-                    ? '📷 Ajoutez au moins $kMinPhotos photos depuis votre galerie.'
-                    : '✅ ${_photos.length} photo${_photos.length > 1 ? 's' : ''} ajoutée${_photos.length > 1 ? 's' : ''}.',
-                style: TextStyle(
-                    fontSize: 11.5,
-                    color: _photos.length < kMinPhotos
-                        ? AppColors.textLight
-                        : AppColors.primaryGreen),
-              ),
+              Row(children: [
+                Icon(
+                  _photos.length < kMinPhotos
+                      ? Icons.photo_camera_outlined
+                      : Icons.check_circle_outline_rounded,
+                  size: 14,
+                  color: _photos.length < kMinPhotos
+                      ? AppColors.textLight
+                      : AppColors.primaryGreen,
+                ),
+                const SizedBox(width: 5),
+                Expanded(
+                  child: Text(
+                    _photos.length < kMinPhotos
+                        ? 'Ajoutez au moins $kMinPhotos photos depuis votre galerie.'
+                        : '${_photos.length} photo${_photos.length > 1 ? 's' : ''} ajoutée${_photos.length > 1 ? 's' : ''}.',
+                    style: TextStyle(
+                        fontSize: 11.5,
+                        color: _photos.length < kMinPhotos
+                            ? AppColors.textLight
+                            : AppColors.primaryGreen),
+                  ),
+                ),
+              ]),
               const SizedBox(height: 18),
 
               // Info contact
@@ -316,8 +391,17 @@ class _PostAdScreenState extends State<PostAdScreen> {
                           height: 20,
                           child: CircularProgressIndicator(
                               strokeWidth: 2.2, color: Colors.white))
-                      : const Icon(Icons.publish_rounded, size: 20),
-                  label: Text(_busy ? 'Publication…' : 'Publier l\'annonce',
+                      : Icon(
+                          _isEdit
+                              ? Icons.save_rounded
+                              : Icons.publish_rounded,
+                          size: 20),
+                  label: Text(
+                      _busy
+                          ? 'Enregistrement…'
+                          : (_isEdit
+                              ? 'Enregistrer les modifications'
+                              : 'Publier l\'annonce'),
                       style: const TextStyle(
                           fontSize: 15, fontWeight: FontWeight.w700)),
                   style: ElevatedButton.styleFrom(

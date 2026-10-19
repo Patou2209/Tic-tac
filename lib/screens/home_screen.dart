@@ -11,6 +11,8 @@ import 'detail_screen.dart';
 import 'account_screen.dart';
 import 'signup_screen.dart';
 import 'post_ad_screen.dart';
+import 'search_screen.dart';
+import 'favorites_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -71,6 +73,16 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAds());
   }
 
+  /// Ouvre l'écran de recherche avec la requête saisie
+  void _openSearch(String query, String city) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => SearchScreen(initialQuery: query, initialCity: city),
+      ),
+    );
+  }
+
   Future<void> _loadAds() async {
     try {
       setState(() {
@@ -129,7 +141,8 @@ class _HomeScreenState extends State<HomeScreen> {
               elevation: innerBoxIsScrolled ? 4 : 0,
               title: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                child: _AppBarTitle(showSearch: _showCompactSearch),
+                child: _AppBarTitle(
+                    showSearch: _showCompactSearch, onSearch: _openSearch),
               ),
               titleSpacing: 14,
               actions: [
@@ -165,7 +178,14 @@ class _HomeScreenState extends State<HomeScreen> {
               ],
             ),
           ],
-          body: SingleChildScrollView(
+          body: RefreshIndicator(
+            onRefresh: () async {
+              await AdsService.instance.fetchAll(forceRefresh: true);
+              await _loadAds();
+            },
+            color: AppColors.primaryGreen,
+            child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -181,6 +201,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 88),
               ],
             ),
+          ),
           ),
         ),
       ),
@@ -245,7 +266,7 @@ class _HomeScreenState extends State<HomeScreen> {
           // Search bar
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
-            child: const TicTacSearchBar(),
+            child: TicTacSearchBar(onSearch: _openSearch),
           ),
         ],
       ),
@@ -736,11 +757,23 @@ class _HomeScreenState extends State<HomeScreen> {
             _NavItem(1, Icons.search_outlined, Icons.search, 'Recherche',
                 _bottomNavIndex, (i) {
               setState(() => _bottomNavIndex = i);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const SearchScreen()),
+              ).then((_) {
+                if (mounted) setState(() => _bottomNavIndex = 0);
+              });
             }),
             const SizedBox(width: 58),
             _NavItem(2, Icons.favorite_border_rounded,
                 Icons.favorite_rounded, 'Favoris', _bottomNavIndex, (i) {
               setState(() => _bottomNavIndex = i);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+              ).then((_) {
+                if (mounted) setState(() => _bottomNavIndex = 0);
+              });
             }),
             _NavItem(3, Icons.person_outline_rounded,
                 Icons.person_rounded, 'Compte', _bottomNavIndex, (i) {
@@ -851,7 +884,8 @@ class _BannerData {
 
 class _AppBarTitle extends StatelessWidget {
   final bool showSearch;
-  const _AppBarTitle({required this.showSearch});
+  final void Function(String query, String city)? onSearch;
+  const _AppBarTitle({required this.showSearch, this.onSearch});
 
   @override
   Widget build(BuildContext context) {
@@ -902,7 +936,7 @@ class _AppBarTitle extends StatelessWidget {
             ),
           )
         else
-          const Expanded(child: TicTacSearchBar(isCompact: true)),
+          Expanded(child: TicTacSearchBar(isCompact: true, onSearch: onSearch)),
       ],
     );
   }
@@ -1147,7 +1181,7 @@ class _LoginSheetState extends State<_LoginSheet> {
       });
       return;
     }
-    // ✅ Succès → fermer le sheet puis rediriger vers Mon Compte
+    // Succès : fermer le sheet puis rediriger vers Mon Compte
     Navigator.of(context).pop();
     Navigator.of(context).push(
       MaterialPageRoute(builder: (_) => const AccountScreen()),

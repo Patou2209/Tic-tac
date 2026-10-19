@@ -1,5 +1,26 @@
 import 'package:flutter/material.dart';
 
+/// Statuts possibles d'une annonce
+class AdStatus {
+  static const String active = 'active';
+  static const String sold = 'sold';
+  static const String occupied = 'occupied';
+  static const String unavailable = 'unavailable';
+
+  static String label(String status) {
+    switch (status) {
+      case sold:
+        return 'Vendu';
+      case occupied:
+        return 'Occupé';
+      case unavailable:
+        return 'Indisponible';
+      default:
+        return 'Actif';
+    }
+  }
+}
+
 class AdModel {
   final String id;
   final String title;
@@ -19,6 +40,8 @@ class AdModel {
   final String description;
   final String sellerPhone;
   final DateTime createdAt;
+  final String userId;
+  final String status;
 
   AdModel({
     required this.id,
@@ -39,7 +62,12 @@ class AdModel {
     this.description = '',
     this.sellerPhone = '',
     DateTime? createdAt,
+    this.userId = '',
+    this.status = AdStatus.active,
   }) : createdAt = createdAt ?? DateTime.now();
+
+  bool get isActive => status == AdStatus.active;
+  String get statusLabel => AdStatus.label(status);
 
   String get priceDisplay {
     if (isFree) return 'Gratuit';

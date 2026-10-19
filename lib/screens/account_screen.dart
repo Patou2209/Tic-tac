@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import 'edit_profile_screen.dart';
+import 'my_ads_screen.dart';
+import 'favorites_screen.dart';
 
 /// Écran "Mon Compte" — affiché après connexion.
 class AccountScreen extends StatefulWidget {
@@ -164,11 +166,17 @@ class _AccountScreenState extends State<AccountScreen> {
                   _MenuTile(
                       icon: Icons.list_alt_rounded,
                       label: 'Mes annonces',
-                      onTap: () => _soon(context)),
+                      onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const MyAdsScreen()))),
                   _MenuTile(
                       icon: Icons.favorite_border_rounded,
                       label: 'Mes favoris',
-                      onTap: () => _soon(context)),
+                      onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const FavoritesScreen()))),
                   _MenuTile(
                       icon: Icons.chat_bubble_outline_rounded,
                       label: 'Messages',

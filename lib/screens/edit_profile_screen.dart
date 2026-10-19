@@ -61,7 +61,11 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     Navigator.of(context).pop(true);
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('✅ Profil mis à jour !'),
+        content: Row(children: [
+          Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
+          SizedBox(width: 8),
+          Expanded(child: Text('Profil mis à jour !')),
+        ]),
         backgroundColor: AppColors.primaryGreen,
       ),
     );
@@ -99,7 +103,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               ),
               const SizedBox(height: 8),
               const Text(
-                '💬 Ce numéro est utilisé pour vous contacter sur toutes vos annonces via WhatsApp.',
+                'Ce numéro est utilisé pour vous contacter sur toutes vos annonces via WhatsApp.',
                 style:
                     TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),

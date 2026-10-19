@@ -75,7 +75,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
     );
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text('Bienvenue sur Tic-Tac ! Votre compte est créé. 🎉'),
+        content: Row(children: [
+          Icon(Icons.celebration_rounded, color: Colors.white, size: 18),
+          SizedBox(width: 8),
+          Expanded(
+              child:
+                  Text('Bienvenue sur Tic-Tac ! Votre compte est créé.')),
+        ]),
         backgroundColor: AppColors.primaryGreen,
       ),
     );

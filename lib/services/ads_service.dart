@@ -13,7 +13,7 @@ class AdsService {
 
   List<AdModel>? _cache;
 
-  /// Charge toutes les annonces actives (avec cache mémoire).
+  /// Charge toutes les annonces (avec cache mémoire).
   Future<List<AdModel>> fetchAll({bool forceRefresh = false}) async {
     if (_cache != null && !forceRefresh) return _cache!;
     try {
@@ -32,27 +32,126 @@ class AdsService {
     }
   }
 
+  /// Annonces publiques : uniquement les annonces actives
+  Future<List<AdModel>> fetchActive({bool forceRefresh = false}) async {
+    final all = await fetchAll(forceRefresh: forceRefresh);
+    return all.where((a) => a.isActive).toList();
+  }
+
+  /// Annonces d'un utilisateur (tous statuts confondus)
+  Future<List<AdModel>> fetchByUser(String userId) async {
+    try {
+      final snap = await _db
+          .collection('ads')
+          .where('user_id', isEqualTo: userId)
+          .get();
+      final ads = snap.docs
+          .map((d) => _fromFirestore(d.id, d.data()))
+          .whereType<AdModel>()
+          .toList();
+      ads.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return ads;
+    } catch (e) {
+      if (kDebugMode) debugPrint('AdsService.fetchByUser error: $e');
+      rethrow;
+    }
+  }
+
+  /// Recherche par mot-clé (titre, description, catégorie) et ville optionnelle
+  Future<List<AdModel>> search(String query, {String? city}) async {
+    final all = await fetchActive();
+    final q = query.trim().toLowerCase();
+    return all.where((a) {
+      final matchText = q.isEmpty ||
+          a.title.toLowerCase().contains(q) ||
+          a.description.toLowerCase().contains(q) ||
+          a.category.toLowerCase().contains(q);
+      final matchCity = city == null ||
+          city.isEmpty ||
+          city == 'Toutes les villes' ||
+          a.location.toLowerCase().contains(
+              city.toLowerCase().split(' (').first);
+      return matchText && matchCity;
+    }).toList();
+  }
+
+  /// Change le statut d'une annonce (active / sold / occupied / unavailable)
+  Future<String?> updateStatus(String adId, String status) async {
+    try {
+      await _db.collection('ads').doc(adId).update({'status': status});
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('updateStatus error: $e');
+      return 'Impossible de changer le statut. Réessayez.';
+    }
+  }
+
+  /// Supprime définitivement une annonce
+  Future<String?> deleteAd(String adId) async {
+    try {
+      await _db.collection('ads').doc(adId).delete();
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('deleteAd error: $e');
+      return 'Impossible de supprimer l\'annonce. Réessayez.';
+    }
+  }
+
+  /// Met à jour une annonce existante
+  Future<String?> updateAd({
+    required String adId,
+    required String title,
+    required String description,
+    double? price,
+    bool isNegotiable = false,
+    bool isFree = false,
+    required String category,
+    required String location,
+    List<String> photos = const [],
+  }) async {
+    try {
+      await _db.collection('ads').doc(adId).update({
+        'title': title.trim(),
+        'description': description.trim(),
+        'price': price,
+        'is_negotiable': isNegotiable,
+        'is_free': isFree,
+        'category': category,
+        'location': location,
+        'photos': photos,
+        'image_url': photos.isNotEmpty ? photos.first : '',
+      });
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('updateAd error: $e');
+      return 'Erreur lors de la modification. Vérifiez votre connexion.';
+    }
+  }
+
   /// Annonces en vedette (top ads)
   Future<List<AdModel>> fetchFeatured() async {
-    final all = await fetchAll();
+    final all = await fetchActive();
     return all.where((a) => a.isTopAd).toList();
   }
 
   /// Annonces récentes (non top, ou toutes triées par date)
   Future<List<AdModel>> fetchRecent() async {
-    final all = await fetchAll();
+    final all = await fetchActive();
     return all.where((a) => !a.isTopAd).toList();
   }
 
   /// Annonces par catégorie
   Future<List<AdModel>> fetchByCategory(String category) async {
-    final all = await fetchAll();
+    final all = await fetchActive();
     return all.where((a) => a.category == category).toList();
   }
 
   /// Annonces similaires (même catégorie, id différent)
   Future<List<AdModel>> fetchSimilar(AdModel ad, {int limit = 6}) async {
-    final all = await fetchAll();
+    final all = await fetchActive();
     return all
         .where((a) => a.id != ad.id && a.category == ad.category)
         .take(limit)
@@ -99,6 +198,8 @@ class AdsService {
         description: (data['description'] as String?) ?? '',
         sellerPhone: (data['seller_phone'] as String?) ?? '',
         createdAt: created,
+        userId: (data['user_id'] as String?) ?? '',
+        status: (data['status'] as String?) ?? AdStatus.active,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('AdsService parse error for $id: $e');
@@ -148,6 +249,7 @@ class AdsService {
         'is_top_ad': false,
         'is_verified': false,
         'is_available_online': false,
+        'status': AdStatus.active,
         'created_at': FieldValue.serverTimestamp(),
       });
       // Invalider le cache pour que la nouvelle annonce apparaisse

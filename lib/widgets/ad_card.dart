@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/ad_model.dart';
+import '../services/favorites_service.dart';
 import '../theme/app_theme.dart';
 import 'ad_image.dart';
 
@@ -13,7 +14,23 @@ class AdCard extends StatefulWidget {
 }
 
 class _AdCardState extends State<AdCard> {
-  bool _fav = false;
+  @override
+  void initState() {
+    super.initState();
+    FavoritesService.instance.addListener(_onFavChanged);
+  }
+
+  @override
+  void dispose() {
+    FavoritesService.instance.removeListener(_onFavChanged);
+    super.dispose();
+  }
+
+  void _onFavChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool get _fav => FavoritesService.instance.isFavorite(widget.ad.id);
 
   @override
   Widget build(BuildContext context) {
@@ -59,7 +76,8 @@ class _AdCardState extends State<AdCard> {
                   top: 5,
                   right: 5,
                   child: GestureDetector(
-                    onTap: () => setState(() => _fav = !_fav),
+                    onTap: () =>
+                        FavoritesService.instance.toggle(widget.ad.id),
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(

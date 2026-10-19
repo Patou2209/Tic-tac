@@ -5,7 +5,8 @@ import 'drc_flag.dart';
 
 class TicTacSearchBar extends StatefulWidget {
   final bool isCompact;
-  const TicTacSearchBar({super.key, this.isCompact = false});
+  final void Function(String query, String city)? onSearch;
+  const TicTacSearchBar({super.key, this.isCompact = false, this.onSearch});
 
   @override
   State<TicTacSearchBar> createState() => _TicTacSearchBarState();
@@ -14,6 +15,10 @@ class TicTacSearchBar extends StatefulWidget {
 class _TicTacSearchBarState extends State<TicTacSearchBar> {
   final TextEditingController _controller = TextEditingController();
   String _selectedCity = kDefaultCity;
+
+  void _submit() {
+    widget.onSearch?.call(_controller.text.trim(), _selectedCity);
+  }
 
   @override
   void dispose() {
@@ -42,6 +47,8 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
           Expanded(
             child: TextField(
               controller: _controller,
+              textInputAction: TextInputAction.search,
+              onSubmitted: (_) => _submit(),
               decoration: InputDecoration(
                 hintText: 'Rechercher une annonce…',
                 hintStyle: TextStyle(
@@ -89,6 +96,9 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
                 Expanded(
                   child: TextField(
                     controller: _controller,
+                    textInputAction: TextInputAction.search,
+                    onSubmitted: (_) => _submit(),
+                    onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       hintText: 'Que cherchez-vous ?',
                       hintStyle: TextStyle(color: AppColors.textLight, fontSize: 15),
@@ -174,7 +184,7 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
                 child: SizedBox(
                   height: 42,
                   child: ElevatedButton(
-                    onPressed: () {},
+                    onPressed: _submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.accentOrange,
                       foregroundColor: Colors.white,

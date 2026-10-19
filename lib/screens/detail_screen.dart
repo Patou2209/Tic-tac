@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
+import '../services/favorites_service.dart';
 import '../widgets/ad_image.dart';
 
 // ─── Extra photos pour le carrousel ────────────────────────────────────────────
@@ -80,13 +81,19 @@ class _DetailScreenState extends State<DetailScreen> {
   List<AdModel> _similar = [];
   final PageController _photoController = PageController();
   int _currentPhoto = 0;
-  bool _isFav = false;
+
+  bool get _isFav => FavoritesService.instance.isFavorite(widget.ad.id);
 
   @override
   void initState() {
     super.initState();
     _photos = _buildPhotoUrls(widget.ad);
     _loadSimilar();
+    FavoritesService.instance.addListener(_onFavChanged);
+  }
+
+  void _onFavChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _loadSimilar() async {
@@ -100,6 +107,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
   @override
   void dispose() {
+    FavoritesService.instance.removeListener(_onFavChanged);
     _photoController.dispose();
     super.dispose();
   }
@@ -132,6 +140,8 @@ class _DetailScreenState extends State<DetailScreen> {
         child: CustomScrollView(
           slivers: [
             _buildSliverAppBar(ad),
+            if (!ad.isActive)
+              SliverToBoxAdapter(child: _buildStatusBanner(ad)),
             SliverToBoxAdapter(child: _buildBody(ad)),
           ],
         ),
@@ -139,6 +149,44 @@ class _DetailScreenState extends State<DetailScreen> {
       bottomNavigationBar: SafeArea(
         top: false,
         child: _buildBottomCTAs(ad),
+      ),
+    );
+  }
+
+  // ─── Bandeau de statut (annonce non active) ─────────────────────
+  Widget _buildStatusBanner(AdModel ad) {
+    final Color color;
+    final IconData icon;
+    switch (ad.status) {
+      case AdStatus.sold:
+        color = Colors.blueGrey;
+        icon = Icons.sell_rounded;
+        break;
+      case AdStatus.occupied:
+        color = AppColors.accentOrange;
+        icon = Icons.lock_clock_rounded;
+        break;
+      default:
+        color = Colors.red;
+        icon = Icons.block_rounded;
+    }
+    return Container(
+      color: color,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.white, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Cette annonce est marquée « ${ad.statusLabel} » par le vendeur.',
+              style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -165,7 +213,7 @@ class _DetailScreenState extends State<DetailScreen> {
           child: _CircleAction(
             icon: _isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             iconColor: _isFav ? Colors.red : Colors.white,
-            onTap: () => setState(() => _isFav = !_isFav),
+            onTap: () => FavoritesService.instance.toggle(widget.ad.id),
           ),
         ),
         Padding(
@@ -1103,7 +1151,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 : Icons.favorite_border_rounded,
             iconColor: _isFav ? Colors.red : AppColors.textSecondary,
             label: 'Favoris',
-            onTap: () => setState(() => _isFav = !_isFav),
+            onTap: () => FavoritesService.instance.toggle(widget.ad.id),
           ),
           const SizedBox(width: 8),
           _BottomAction(
