@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
+import 'drc_flag.dart';
 
 class TicTacSearchBar extends StatefulWidget {
   final bool isCompact;
@@ -155,24 +156,7 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      width: 18,
-                      height: 12,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(2),
-                        border: Border.all(color: Colors.grey.shade300),
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(2),
-                        child: Column(
-                          children: [
-                            Expanded(child: Container(color: const Color(0xFF007FFF))),
-                            Expanded(child: Container(color: const Color(0xFFFFD700))),
-                            Expanded(child: Container(color: const Color(0xFFCC0001))),
-                          ],
-                        ),
-                      ),
-                    ),
+                    const DrcFlag(width: 20, height: 13),
                     const SizedBox(width: 4),
                     const Text(
                       'RDC',
