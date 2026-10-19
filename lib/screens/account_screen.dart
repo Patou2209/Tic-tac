@@ -2,6 +2,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
+import 'edit_profile_screen.dart';
 
 /// Écran "Mon Compte" — affiché après connexion.
 class AccountScreen extends StatefulWidget {
@@ -40,6 +41,7 @@ class _AccountScreenState extends State<AccountScreen> {
         'Utilisateur';
     final email = user?.email ?? '';
     final role = _profile?['role'] as String? ?? 'user';
+    final phone = _profile?['phone'] as String? ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -125,8 +127,29 @@ class _AccountScreenState extends State<AccountScreen> {
                                       fontSize: 13,
                                       color: AppColors.textSecondary),
                                   overflow: TextOverflow.ellipsis),
+                              if (phone.isNotEmpty) ...[
+                                const SizedBox(height: 2),
+                                Row(
+                                  children: [
+                                    const Icon(Icons.phone_rounded,
+                                        size: 13,
+                                        color: AppColors.textSecondary),
+                                    const SizedBox(width: 4),
+                                    Text(phone,
+                                        style: const TextStyle(
+                                            fontSize: 12.5,
+                                            color: AppColors.textSecondary)),
+                                  ],
+                                ),
+                              ],
                             ],
                           ),
+                        ),
+                        IconButton(
+                          onPressed: () => _editProfile(name, phone),
+                          tooltip: 'Modifier le profil',
+                          icon: const Icon(Icons.edit_rounded,
+                              color: AppColors.primaryGreen, size: 21),
                         ),
                       ],
                     ),
@@ -134,6 +157,10 @@ class _AccountScreenState extends State<AccountScreen> {
                   const SizedBox(height: 20),
 
                   // ── Menu ─────────────────────────────────────
+                  _MenuTile(
+                      icon: Icons.edit_outlined,
+                      label: 'Modifier le profil',
+                      onTap: () => _editProfile(name, phone)),
                   _MenuTile(
                       icon: Icons.list_alt_rounded,
                       label: 'Mes annonces',
@@ -182,6 +209,17 @@ class _AccountScreenState extends State<AccountScreen> {
               ),
             ),
     );
+  }
+
+  Future<void> _editProfile(String name, String phone) async {
+    final updated = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) =>
+            EditProfileScreen(initialName: name, initialPhone: phone),
+      ),
+    );
+    if (updated == true) _load();
   }
 
   void _soon(BuildContext context) {

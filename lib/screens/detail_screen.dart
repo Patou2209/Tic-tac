@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
@@ -1120,8 +1121,8 @@ class _DetailScreenState extends State<DetailScreen> {
           Expanded(
             flex: 3,
             child: ElevatedButton.icon(
-              onPressed: _callSeller,
-              icon: const Icon(Icons.phone_rounded, size: 18),
+              onPressed: _whatsappSeller,
+              icon: const Icon(Icons.chat_rounded, size: 18),
               label: const Text('Contacter le vendeur'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryGreen,
@@ -1140,60 +1141,65 @@ class _DetailScreenState extends State<DetailScreen> {
     );
   }
 
-  // ─── Actions ────────────────────────────────────────────────────
-  void _callSeller() {
+  // ─── Actions ──────────────────────────────────────────────────
+
+  /// Numéro du vendeur nettoyé (chiffres uniquement, format international).
+  String get _sellerDigits {
+    var p = widget.ad.sellerPhone.replaceAll(RegExp(r'[^\d+]'), '');
+    if (p.startsWith('+')) p = p.substring(1);
+    if (p.startsWith('0')) p = '243${p.substring(1)}';
+    if (!p.startsWith('243') && p.isNotEmpty) p = '243$p';
+    return p;
+  }
+
+  void _noPhone() {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Row(
-          children: [
-            const Icon(Icons.phone_rounded, color: Colors.white, size: 18),
-            const SizedBox(width: 8),
-            Text('Appel vers ${widget.ad.sellerName}…'),
-          ],
-        ),
-        backgroundColor: AppColors.primaryGreen,
+      const SnackBar(
+        content:
+            Text('Numéro du vendeur indisponible pour cette annonce.'),
+        backgroundColor: Colors.orange,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.all(12),
       ),
     );
   }
 
-  void _messageSeller() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(Icons.chat_bubble_outline_rounded,
-                color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text('Ouverture de la messagerie…'),
-          ],
-        ),
-        backgroundColor: AppColors.accentOrange,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.all(12),
-      ),
-    );
+  Future<void> _callSeller() async {
+    final digits = _sellerDigits;
+    if (digits.isEmpty) return _noPhone();
+    final uri = Uri.parse('tel:+$digits');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      _whatsappSeller(); // fallback web : WhatsApp
+    }
   }
 
-  void _whatsappSeller() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(Icons.message_outlined, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text('Redirection vers WhatsApp…'),
-          ],
-        ),
-        backgroundColor: const Color(0xFF25D366),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.all(12),
-      ),
-    );
+  Future<void> _messageSeller() async {
+    // Message = WhatsApp direct (numéro du profil vendeur)
+    _whatsappSeller();
+  }
+
+  Future<void> _whatsappSeller() async {
+    final digits = _sellerDigits;
+    if (digits.isEmpty) return _noPhone();
+    final text = Uri.encodeComponent(
+        'Bonjour ! Je suis intéressé(e) par votre annonce "${widget.ad.title}" (${widget.ad.priceDisplay}) vue sur Tic-Tac.');
+    final uri = Uri.parse('https://wa.me/$digits?text=$text');
+    try {
+      final ok =
+          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!ok && mounted) _noPhone();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible d\'ouvrir WhatsApp.'),
+            backgroundColor: Colors.red,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   void _share() {

@@ -29,7 +29,9 @@ class AuthService {
   }
 
   /// Inscription email / mot de passe + création du profil Firestore.
-  Future<String?> signUp(String name, String email, String password) async {
+  /// Le [phone] sera utilisé comme numéro de contact des annonces (WhatsApp).
+  Future<String?> signUp(
+      String name, String email, String phone, String password) async {
     try {
       final cred = await _auth.createUserWithEmailAndPassword(
         email: email.trim(),
@@ -43,6 +45,7 @@ class AuthService {
           .set({
         'name': name.trim(),
         'email': email.trim(),
+        'phone': normalizePhone(phone),
         'role': 'user',
         'is_verified': false,
         'created_at': FieldValue.serverTimestamp(),
@@ -53,6 +56,40 @@ class AuthService {
     } catch (_) {
       return "Erreur lors de l'inscription. Réessayez.";
     }
+  }
+
+  /// Met à jour le profil (nom et/ou téléphone).
+  Future<String?> updateProfile({String? name, String? phone}) async {
+    final user = _auth.currentUser;
+    if (user == null) return 'Vous devez être connecté.';
+    try {
+      final data = <String, dynamic>{};
+      if (name != null && name.trim().isNotEmpty) {
+        data['name'] = name.trim();
+        await user.updateDisplayName(name.trim());
+      }
+      if (phone != null && phone.trim().isNotEmpty) {
+        data['phone'] = normalizePhone(phone);
+      }
+      if (data.isNotEmpty) {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .set(data, SetOptions(merge: true));
+      }
+      return null;
+    } catch (_) {
+      return 'Erreur lors de la mise à jour. Réessayez.';
+    }
+  }
+
+  /// Normalise un numéro RDC au format international +243XXXXXXXXX.
+  static String normalizePhone(String raw) {
+    var p = raw.replaceAll(RegExp(r'[^\d+]'), '');
+    if (p.startsWith('+')) return p;
+    if (p.startsWith('243')) return '+$p';
+    if (p.startsWith('0')) return '+243${p.substring(1)}';
+    return '+243$p';
   }
 
   Future<void> signOut() => _auth.signOut();

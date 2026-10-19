@@ -114,4 +114,48 @@ class AdsService {
     if (diff.inDays < 30) return 'il y a ${diff.inDays}j';
     return 'il y a ${(diff.inDays / 30).floor()} mois';
   }
+
+  /// Publie une nouvelle annonce dans Firestore.
+  /// Retourne null si succès, sinon un message d'erreur.
+  Future<String?> publishAd({
+    required String title,
+    required String description,
+    double? price,
+    bool isNegotiable = false,
+    bool isFree = false,
+    required String category,
+    required String location,
+    required String sellerName,
+    required String sellerPhone,
+    required String userId,
+    List<String> photos = const [],
+  }) async {
+    try {
+      await _db.collection('ads').add({
+        'title': title.trim(),
+        'description': description.trim(),
+        'price': price,
+        'is_negotiable': isNegotiable,
+        'is_free': isFree,
+        'category': category,
+        'location': location,
+        'seller_name': sellerName,
+        'seller_phone': sellerPhone,
+        'user_id': userId,
+        'photos': photos,
+        'image_url': photos.isNotEmpty ? photos.first : '',
+        'is_urgent': false,
+        'is_top_ad': false,
+        'is_verified': false,
+        'is_available_online': false,
+        'created_at': FieldValue.serverTimestamp(),
+      });
+      // Invalider le cache pour que la nouvelle annonce apparaisse
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('publishAd error: $e');
+      return 'Erreur lors de la publication. Vérifiez votre connexion.';
+    }
+  }
 }

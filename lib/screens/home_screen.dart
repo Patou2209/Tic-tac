@@ -9,6 +9,8 @@ import '../widgets/category_grid.dart';
 import 'listing_screen.dart';
 import 'detail_screen.dart';
 import 'account_screen.dart';
+import 'signup_screen.dart';
+import 'post_ad_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -772,7 +774,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
       child: FloatingActionButton(
-        onPressed: () => _showPostAdSheet(context),
+        onPressed: () => _openPostAd(context),
         backgroundColor: AppColors.accentOrange,
         elevation: 0,
         shape: const CircleBorder(),
@@ -804,13 +806,25 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  void _showPostAdSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const _PostAdSheet(),
+  Future<void> _openPostAd(BuildContext context) async {
+    if (!AuthService.instance.isLoggedIn) {
+      // Il faut être connecté pour publier
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connectez-vous pour publier une annonce'),
+          backgroundColor: AppColors.accentOrange,
+        ),
+      );
+      _showLoginSheet(context);
+      return;
+    }
+    final published = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const PostAdScreen()),
     );
+    if (published == true) {
+      _loadAds(); // Rafraîchir la liste avec la nouvelle annonce
+    }
   }
 }
 
@@ -1329,7 +1343,14 @@ class _LoginSheetState extends State<_LoginSheet> {
                     children: [
                       WidgetSpan(
                         child: GestureDetector(
-                          onTap: () {},
+                          onTap: () {
+                            Navigator.pop(context); // fermer la feuille login
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) => const SignUpScreen()),
+                            );
+                          },
                           child: const Text("S'inscrire gratuitement",
                               style: TextStyle(
                                   color: AppColors.primaryGreen,
@@ -1343,127 +1364,6 @@ class _LoginSheetState extends State<_LoginSheet> {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  POST AD SHEET
-// ════════════════════════════════════════════════════════════════════
-class _PostAdSheet extends StatelessWidget {
-  const _PostAdSheet();
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: const EdgeInsets.fromLTRB(22, 16, 22, 28),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 38,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: 20),
-            const Text('Publier une annonce',
-                style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                    color: AppColors.textPrimary,
-                    letterSpacing: -0.3)),
-            const SizedBox(height: 4),
-            Row(children: [
-              const Icon(Icons.check_circle_outline,
-                  color: AppColors.primaryGreen, size: 15),
-              const SizedBox(width: 5),
-              const Text('100% gratuit pour les particuliers',
-                  style: TextStyle(
-                      fontSize: 13,
-                      color: AppColors.primaryGreen,
-                      fontWeight: FontWeight.w600)),
-            ]),
-            const SizedBox(height: 20),
-            const Text('Choisissez une catégorie',
-                style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
-                    color: AppColors.textPrimary)),
-            const SizedBox(height: 12),
-            GridView.count(
-              shrinkWrap: true,
-              crossAxisCount: 4,
-              crossAxisSpacing: 10,
-              mainAxisSpacing: 10,
-              childAspectRatio: 1,
-              physics: const NeverScrollableScrollPhysics(),
-              children: sampleCategories.take(8).map((cat) {
-                final color = Color(cat.colorValue);
-                return InkWell(
-                  onTap: () => Navigator.pop(context),
-                  borderRadius: BorderRadius.circular(12),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: color.withValues(alpha: 0.07),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                          color: color.withValues(alpha: 0.2)),
-                    ),
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Icon(cat.icon, color: color, size: 26),
-                        const SizedBox(height: 5),
-                        Text(
-                          cat.name.split(' ').first,
-                          style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w600,
-                              color: color),
-                          textAlign: TextAlign.center,
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.add_rounded,
-                    color: Colors.white, size: 20),
-                label: const Text('Commencer',
-                    style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white)),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.accentOrange,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ),
-          ],
         ),
       ),
     );
