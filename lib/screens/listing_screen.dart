@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
+import '../services/ads_service.dart';
 import '../widgets/ad_card.dart';
 import 'detail_screen.dart';
 
-// ─── Extended sample data for listing ──────────────────────────────────────────
+// ─── Extended sample data for listing (repli local) ─────────────────────────────
 final List<AdModel> allAds = [
   ...sampleFeaturedAds,
   ...sampleRecentAds,
@@ -129,11 +130,34 @@ class _ListingScreenState extends State<ListingScreen> {
   ];
   final List<String> _sellerFilters = ['Particulier', 'Professionnel', 'Vérifié'];
 
+  List<AdModel> _sourceAds = [];
+  bool _isLoading = true;
+
   @override
   void initState() {
     super.initState();
     _searchCtrl.text = widget.searchQuery ?? '';
     _selectedCategory = widget.category?.name;
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAds());
+  }
+
+  Future<void> _loadAds() async {
+    try {
+      final ads = await AdsService.instance.fetchAll();
+      if (mounted) {
+        setState(() {
+          _sourceAds = ads;
+          _isLoading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _sourceAds = allAds; // repli local
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -143,7 +167,7 @@ class _ListingScreenState extends State<ListingScreen> {
   }
 
   List<AdModel> get _filteredAds {
-    var ads = allAds.where((ad) {
+    var ads = _sourceAds.where((ad) {
       if (_selectedCategory != null && _selectedCategory!.isNotEmpty) {
         if (ad.category != _selectedCategory) return false;
       }
@@ -188,7 +212,13 @@ class _ListingScreenState extends State<ListingScreen> {
             _buildFilterChips(),
             _buildResultsHeader(ads.length),
             Expanded(
-              child: ads.isEmpty ? _buildEmpty() : _buildAdsList(ads),
+              child: _isLoading
+                  ? const Center(
+                      child: CircularProgressIndicator(
+                          color: AppColors.primaryGreen, strokeWidth: 2.5))
+                  : ads.isEmpty
+                      ? _buildEmpty()
+                      : _buildAdsList(ads),
             ),
           ],
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
+import '../services/ads_service.dart';
 import '../widgets/search_bar_widget.dart';
 import '../widgets/ad_card.dart';
 import '../widgets/category_grid.dart';
@@ -48,6 +49,12 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
   ];
 
+  // ── Données Firestore ──
+  List<AdModel> _featuredAds = [];
+  List<AdModel> _recentAds = [];
+  bool _isLoadingAds = true;
+  String? _adsError;
+
   @override
   void initState() {
     super.initState();
@@ -57,6 +64,33 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _showCompactSearch = show);
       }
     });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAds());
+  }
+
+  Future<void> _loadAds() async {
+    try {
+      setState(() {
+        _isLoadingAds = true;
+        _adsError = null;
+      });
+      final featured = await AdsService.instance.fetchFeatured();
+      final recent = await AdsService.instance.fetchRecent();
+      if (!mounted) return;
+      setState(() {
+        _featuredAds = featured;
+        _recentAds = recent;
+        _isLoadingAds = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        // Repli : données locales d'exemple si Firestore inaccessible
+        _featuredAds = sampleFeaturedAds;
+        _recentAds = sampleRecentAds;
+        _isLoadingAds = false;
+        _adsError = 'Connexion Firestore impossible — données locales affichées';
+      });
+    }
   }
 
   @override
@@ -406,26 +440,30 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         SizedBox(
           height: 248,
-          child: ListView.builder(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            itemCount: sampleFeaturedAds.length,
-            itemBuilder: (_, i) => SizedBox(
-              width: 186,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: GestureDetector(
-                onTap: () => Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => DetailScreen(ad: sampleFeaturedAds[i]),
+          child: _isLoadingAds
+              ? const Center(
+                  child: CircularProgressIndicator(
+                      color: AppColors.primaryGreen, strokeWidth: 2.5))
+              : ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  itemCount: _featuredAds.length,
+                  itemBuilder: (_, i) => SizedBox(
+                    width: 186,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: GestureDetector(
+                        onTap: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => DetailScreen(ad: _featuredAds[i]),
+                          ),
+                        ),
+                        child: AdCard(ad: _featuredAds[i]),
+                      ),
+                    ),
                   ),
                 ),
-                child: AdCard(ad: sampleFeaturedAds[i]),
-              ),
-              ),
-            ),
-          ),
         ),
       ],
     );
@@ -481,27 +519,70 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildRecentGrid() {
+    if (_isLoadingAds) {
+      return const Padding(
+        padding: EdgeInsets.symmetric(vertical: 40),
+        child: Center(
+          child: CircularProgressIndicator(
+              color: AppColors.primaryGreen, strokeWidth: 2.5),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-          childAspectRatio: 0.70,
-          crossAxisSpacing: 9,
-          mainAxisSpacing: 9,
-        ),
-        itemCount: sampleRecentAds.length,
-        itemBuilder: (_, i) => GestureDetector(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) => DetailScreen(ad: sampleRecentAds[i]),
+      child: Column(
+        children: [
+          if (_adsError != null)
+            Container(
+              margin: const EdgeInsets.only(bottom: 10),
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.wifi_off_rounded,
+                      size: 15, color: Colors.orange),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(_adsError!,
+                        style: const TextStyle(
+                            fontSize: 11.5, color: Colors.orange)),
+                  ),
+                  GestureDetector(
+                    onTap: _loadAds,
+                    child: const Text('Réessayer',
+                        style: TextStyle(
+                            fontSize: 11.5,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primaryGreen)),
+                  ),
+                ],
+              ),
+            ),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              childAspectRatio: 0.70,
+              crossAxisSpacing: 9,
+              mainAxisSpacing: 9,
+            ),
+            itemCount: _recentAds.length,
+            itemBuilder: (_, i) => GestureDetector(
+              onTap: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DetailScreen(ad: _recentAds[i]),
+                ),
+              ),
+              child: AdCard(ad: _recentAds[i]),
             ),
           ),
-          child: AdCard(ad: sampleRecentAds[i]),
-        ),
+        ],
       ),
     );
   }

@@ -15,8 +15,12 @@ class AdModel {
   final bool isVerified;
   final bool isAvailableOnline;
   final String sellerName;
+  final List<String> photos;
+  final String description;
+  final String sellerPhone;
+  final DateTime createdAt;
 
-  const AdModel({
+  AdModel({
     required this.id,
     required this.title,
     this.price,
@@ -31,7 +35,11 @@ class AdModel {
     this.isVerified = false,
     this.isAvailableOnline = false,
     this.sellerName = '',
-  });
+    this.photos = const [],
+    this.description = '',
+    this.sellerPhone = '',
+    DateTime? createdAt,
+  }) : createdAt = createdAt ?? DateTime.now();
 
   String get priceDisplay {
     if (isFree) return 'Gratuit';

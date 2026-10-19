@@ -2,10 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
+import '../services/ads_service.dart';
 
 // ─── Extra photos pour le carrousel ────────────────────────────────────────────
 List<String> _buildPhotoUrls(AdModel ad) {
-  // On complète avec des photos de la même catégorie
+  // Priorité aux photos Firestore de l'annonce
+  if (ad.photos.length > 1) return ad.photos;
+  // Sinon on complète avec des photos de la même catégorie
   final pools = <String, List<String>>{
     'Véhicules': [
       'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=800&q=85',
@@ -50,8 +53,8 @@ List<String> _buildPhotoUrls(AdModel ad) {
   return all;
 }
 
-// ─── Annonces similaires ────────────────────────────────────────────────────────
-List<AdModel> _similarAds(AdModel ad) {
+// ─── Annonces similaires (repli local) ──────────────────────────────────────────
+List<AdModel> _similarAdsLocal(AdModel ad) {
   final all = [...sampleFeaturedAds, ...sampleRecentAds];
   return all
       .where((a) => a.id != ad.id && a.category == ad.category)
@@ -72,7 +75,7 @@ class DetailScreen extends StatefulWidget {
 
 class _DetailScreenState extends State<DetailScreen> {
   late final List<String> _photos;
-  late final List<AdModel> _similar;
+  List<AdModel> _similar = [];
   final PageController _photoController = PageController();
   int _currentPhoto = 0;
   bool _isFav = false;
@@ -81,7 +84,16 @@ class _DetailScreenState extends State<DetailScreen> {
   void initState() {
     super.initState();
     _photos = _buildPhotoUrls(widget.ad);
-    _similar = _similarAds(widget.ad);
+    _loadSimilar();
+  }
+
+  Future<void> _loadSimilar() async {
+    try {
+      final sims = await AdsService.instance.fetchSimilar(widget.ad);
+      if (mounted) setState(() => _similar = sims);
+    } catch (_) {
+      if (mounted) setState(() => _similar = _similarAdsLocal(widget.ad));
+    }
   }
 
   @override
@@ -534,6 +546,8 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   String _generateDescription(AdModel ad) {
+    // Priorité à la description Firestore
+    if (ad.description.isNotEmpty) return ad.description;
     final descs = <String, String>{
       'Véhicules':
           'Véhicule en excellent état de marche. Carrosserie sans accroc majeur, '
