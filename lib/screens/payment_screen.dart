@@ -144,7 +144,11 @@ class _PaymentScreenState extends State<PaymentScreen> {
                         ],
                       ),
                     ),
-                    const SizedBox(height: 22),
+                    const SizedBox(height: 14),
+
+                    // Comment ça marche ? (section dépliable)
+                    _howItWorks(),
+                    const SizedBox(height: 18),
 
                     const Text('1. Choisissez votre opérateur',
                         style: TextStyle(
@@ -234,6 +238,98 @@ class _PaymentScreenState extends State<PaymentScreen> {
                   ],
                 ),
               ),
+      ),
+    );
+  }
+
+  Widget _howItWorks() {
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen.withValues(alpha: 0.06),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+            color: AppColors.primaryGreen.withValues(alpha: 0.25)),
+      ),
+      child: Theme(
+        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+        child: ExpansionTile(
+          tilePadding:
+              const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          childrenPadding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+          iconColor: AppColors.primaryGreen,
+          collapsedIconColor: AppColors.primaryGreen,
+          leading: const Icon(Icons.help_outline_rounded,
+              color: AppColors.primaryGreen, size: 22),
+          title: const Text(
+            'Comment ça marche ?',
+            style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: AppColors.primaryGreen),
+          ),
+          children: [
+            _howStep(Icons.card_giftcard_rounded,
+                'Vos annonces gratuites d\'abord',
+                'Chaque mois, vous bénéficiez d\'annonces gratuites. '
+                'Vérifiez qu\'il vous en reste avant de publier : si c\'est '
+                'le cas, votre annonce est mise en ligne immédiatement, '
+                'sans paiement.'),
+            _howStep(Icons.send_to_mobile_rounded,
+                'Quota épuisé ? Payez par Mobile Money',
+                'Si vos annonces gratuites sont épuisées, effectuez d\'abord '
+                'le paiement par M-Pesa, Orange Money ou Airtel Money vers '
+                'l\'un des numéros affichés ci-dessous.'),
+            _howStep(Icons.fact_check_rounded,
+                'Déclarez votre paiement',
+                'Revenez ensuite sur la plateforme et renseignez le numéro '
+                'qui a effectué la transaction comme référence de votre '
+                'paiement, puis validez.'),
+            _howStep(Icons.verified_rounded,
+                'Validation par notre équipe',
+                'Notre équipe vérifie votre paiement et votre annonce est '
+                'mise en ligne, généralement sous quelques heures.',
+                isLast: true),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _howStep(IconData icon, String title, String text,
+      {bool isLast = false}) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(7),
+            decoration: BoxDecoration(
+              color: AppColors.primaryGreen.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, color: AppColors.primaryGreen, size: 18),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title,
+                    style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary)),
+                const SizedBox(height: 2),
+                Text(text,
+                    style: const TextStyle(
+                        fontSize: 12.5,
+                        height: 1.4,
+                        color: AppColors.textSecondary)),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
