@@ -1,6 +1,10 @@
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
+import '../services/ads_service.dart';
+import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import 'edit_profile_screen.dart';
 import 'my_ads_screen.dart';
@@ -18,6 +22,8 @@ class AccountScreen extends StatefulWidget {
 class _AccountScreenState extends State<AccountScreen> {
   Map<String, dynamic>? _profile;
   bool _loading = true;
+  int _usedThisMonth = 0;
+  int _freeQuota = 2;
 
   @override
   void initState() {
@@ -27,12 +33,40 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _load() async {
     final p = await AuthService.instance.fetchProfile();
+    // Quota du mois
+    int used = 0;
+    int quota = 2;
+    final uid = AuthService.instance.currentUser?.uid;
+    if (uid != null) {
+      try {
+        final results = await Future.wait([
+          AdsService.instance.countThisMonth(uid),
+          SettingsService.instance
+              .fetch()
+              .then((s) => s.freeAdsPerMonth),
+        ]);
+        used = results[0];
+        quota = results[1];
+      } catch (_) {}
+    }
     if (mounted) {
       setState(() {
         _profile = p;
+        _usedThisMonth = used;
+        _freeQuota = quota;
         _loading = false;
       });
     }
+  }
+
+  Uint8List? get _photoBytes {
+    final p = _profile?['photo'] as String? ?? '';
+    if (p.startsWith('data:image')) {
+      try {
+        return base64Decode(p.split(',').last);
+      } catch (_) {}
+    }
+    return null;
   }
 
   @override
@@ -82,13 +116,20 @@ class _AccountScreenState extends State<AccountScreen> {
                           radius: 32,
                           backgroundColor:
                               AppColors.primaryGreen.withValues(alpha: 0.12),
-                          child: Text(
-                            name.isNotEmpty ? name[0].toUpperCase() : '?',
-                            style: const TextStyle(
-                                fontSize: 26,
-                                fontWeight: FontWeight.w900,
-                                color: AppColors.primaryGreen),
-                          ),
+                          backgroundImage: _photoBytes != null
+                              ? MemoryImage(_photoBytes!)
+                              : null,
+                          child: _photoBytes == null
+                              ? Text(
+                                  name.isNotEmpty
+                                      ? name[0].toUpperCase()
+                                      : '?',
+                                  style: const TextStyle(
+                                      fontSize: 26,
+                                      fontWeight: FontWeight.w900,
+                                      color: AppColors.primaryGreen),
+                                )
+                              : null,
                         ),
                         const SizedBox(width: 16),
                         Expanded(
@@ -157,6 +198,10 @@ class _AccountScreenState extends State<AccountScreen> {
                       ],
                     ),
                   ),
+                  const SizedBox(height: 14),
+
+                  // ── Quota annonces gratuites ─────────────
+                  _quotaCard(),
                   const SizedBox(height: 20),
 
                   // ── Menu ─────────────────────────────────────
@@ -252,12 +297,96 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
+  Widget _quotaCard() {
+    final remaining =
+        (_freeQuota - _usedThisMonth).clamp(0, _freeQuota);
+    final ratio =
+        _freeQuota == 0 ? 1.0 : (_usedThisMonth / _freeQuota).clamp(0.0, 1.0);
+    final exhausted = remaining == 0;
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+            color: exhausted
+                ? AppColors.accentOrange.withValues(alpha: 0.4)
+                : AppColors.primaryGreen.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: (exhausted
+                          ? AppColors.accentOrange
+                          : AppColors.primaryGreen)
+                      .withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(Icons.card_giftcard_rounded,
+                    size: 20,
+                    color: exhausted
+                        ? AppColors.accentOrange
+                        : AppColors.primaryGreen),
+              ),
+              const SizedBox(width: 10),
+              const Expanded(
+                child: Text('Annonces gratuites ce mois',
+                    style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.textPrimary)),
+              ),
+              Text('$remaining / $_freeQuota',
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w900,
+                      color: exhausted
+                          ? AppColors.accentOrange
+                          : AppColors.primaryGreen)),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: LinearProgressIndicator(
+              value: ratio,
+              minHeight: 7,
+              backgroundColor:
+                  AppColors.primaryGreen.withValues(alpha: 0.1),
+              valueColor: AlwaysStoppedAnimation(exhausted
+                  ? AppColors.accentOrange
+                  : AppColors.primaryGreen),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            exhausted
+                ? 'Quota épuisé : vos prochaines annonces de ce mois seront payantes (Mobile Money).'
+                : 'Il vous reste $remaining annonce${remaining > 1 ? 's' : ''} gratuite${remaining > 1 ? 's' : ''} ce mois-ci.',
+            style: TextStyle(
+                fontSize: 12,
+                color: exhausted
+                    ? AppColors.accentOrange
+                    : AppColors.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _editProfile(String name, String phone) async {
     final updated = await Navigator.push<bool>(
       context,
       MaterialPageRoute(
-        builder: (_) =>
-            EditProfileScreen(initialName: name, initialPhone: phone),
+        builder: (_) => EditProfileScreen(
+            initialName: name,
+            initialPhone: phone,
+            initialPhoto: _profile?['photo'] as String? ?? ''),
       ),
     );
     if (updated == true) _load();

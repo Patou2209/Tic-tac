@@ -58,8 +58,9 @@ class AuthService {
     }
   }
 
-  /// Met à jour le profil (nom et/ou téléphone).
-  Future<String?> updateProfile({String? name, String? phone}) async {
+  /// Met à jour le profil (nom, téléphone et/ou photo en base64 data URI).
+  Future<String?> updateProfile(
+      {String? name, String? phone, String? photo}) async {
     final user = _auth.currentUser;
     if (user == null) return 'Vous devez être connecté.';
     try {
@@ -70,6 +71,9 @@ class AuthService {
       }
       if (phone != null && phone.trim().isNotEmpty) {
         data['phone'] = normalizePhone(phone);
+      }
+      if (photo != null) {
+        data['photo'] = photo;
       }
       if (data.isNotEmpty) {
         await FirebaseFirestore.instance
