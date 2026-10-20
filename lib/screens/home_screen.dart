@@ -34,8 +34,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final List<_BannerData> _banners = const [
     _BannerData(
-      title: 'Achetez & Vendez\nen RD Congo',
-      subtitle: '26 000+ annonces actives aujourd\'hui',
+      title: 'Achetez & Vendez\npartout en RDC',
+      subtitle: 'Votre marketplace 100% congolaise',
       accent: Color(0xFFFF5733),
       icon: Icons.storefront_outlined,
       bgFrom: Color(0xFF0E6B2D),
@@ -49,19 +49,13 @@ class _HomeScreenState extends State<HomeScreen> {
       bgFrom: Color(0xFF1565C0),
       bgTo: Color(0xFF0D47A1),
     ),
-    _BannerData(
-      title: 'Vendeurs vérifiés,\ntransactions sûres',
-      subtitle: 'Badge vérifié et paiement sécurisé',
-      accent: Color(0xFF26C6DA),
-      icon: Icons.verified_outlined,
-      bgFrom: Color(0xFF4A148C),
-      bgTo: Color(0xFF38006B),
-    ),
   ];
 
   // ── Données Firestore ──
   List<AdModel> _featuredAds = [];
   List<AdModel> _recentAds = [];
+  int _statAds = 0;
+  int _statSellers = 0;
   bool _isLoadingAds = true;
   String? _adsError;
 
@@ -109,10 +103,19 @@ class _HomeScreenState extends State<HomeScreen> {
       });
       final featured = await AdsService.instance.fetchFeatured();
       final recent = await AdsService.instance.fetchRecent();
+      // Statistiques réelles calculées depuis Firestore
+      final all = await AdsService.instance.fetchAll();
+      final online = all.where((a) => a.isOnline).toList();
+      final sellers = online
+          .map((a) => a.userId.isNotEmpty ? a.userId : a.sellerName)
+          .where((s) => s.isNotEmpty)
+          .toSet();
       if (!mounted) return;
       setState(() {
         _featuredAds = featured;
         _recentAds = recent;
+        _statAds = online.length;
+        _statSellers = sellers.length;
         _isLoadingAds = false;
       });
     } catch (e) {
@@ -275,6 +278,12 @@ class _HomeScreenState extends State<HomeScreen> {
   // ═══════════════════════════════════════════════════════════════
   //  STATS BAR
   // ═══════════════════════════════════════════════════════════════
+  String _formatStat(int n) {
+    if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(1)} M';
+    if (n >= 1000) return '${(n / 1000).toStringAsFixed(1)} K';
+    return '$n';
+  }
+
   Widget _buildStatsBar() {
     return Container(
       decoration: const BoxDecoration(
@@ -286,13 +295,12 @@ class _HomeScreenState extends State<HomeScreen> {
       child: IntrinsicHeight(
         child: Row(
           children: [
-            _StatCell(value: '26 K+', label: 'Annonces'),
+            _StatCell(value: _formatStat(_statAds), label: 'Annonces'),
             const _VDivider(),
-            _StatCell(value: '9 200+', label: 'Vendeurs'),
+            _StatCell(value: _formatStat(_statSellers), label: 'Vendeurs'),
             const _VDivider(),
-            _StatCell(value: '10', label: 'Catégories'),
-            const _VDivider(),
-            _StatCell(value: '100%', label: 'Gratuit'),
+            _StatCell(
+                value: '${sampleCategories.length}', label: 'Catégories'),
           ],
         ),
       ),
@@ -306,8 +314,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final promos = [
       _PromoChip(Icons.bolt_outlined, 'Annonces Urgentes', AppColors.badgeUrgent),
       _PromoChip(Icons.star_outline_rounded, 'Top Annonces', AppColors.badgeTopAd),
-      _PromoChip(Icons.shield_outlined, 'Vendeurs vérifiés', AppColors.badgeVerified),
-      _PromoChip(Icons.payment_outlined, 'Paiement sécurisé', AppColors.primaryGreen),
     ];
     return Container(
       margin: const EdgeInsets.fromLTRB(0, 10, 0, 0),
@@ -521,7 +527,14 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               TextButton.icon(
-                onPressed: () {},
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (_) =>
+                            const ListingScreen(openFilters: true)),
+                  );
+                },
                 icon: const Icon(Icons.tune_rounded, size: 15),
                 label: const Text('Filtres',
                     style:

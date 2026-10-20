@@ -145,8 +145,7 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                     ),
-                    icon: const Icon(Icons.keyboard_arrow_down,
-                        color: AppColors.textSecondary, size: 16),
+                    icon: const SizedBox.shrink(),
                     items: rdcCities
                         .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                         .toList(),

@@ -235,6 +235,8 @@ final List<CategoryModel> sampleCategories = [
   const CategoryModel(id: 'sports',      name: 'Sports & Loisirs', icon: Icons.sports_soccer,     count: 980,   colorValue: 0xFF558B2F),
   const CategoryModel(id: 'baby',        name: 'Bébé & Enfant',   icon: Icons.child_care,        count: 870,   colorValue: 0xFF0277BD),
   const CategoryModel(id: 'services',    name: 'Services',         icon: Icons.handyman,          count: 2780,  colorValue: 0xFF37474F),
+  const CategoryModel(id: 'appliances',  name: 'Électroménager',  icon: Icons.kitchen_outlined,  count: 0,     colorValue: 0xFF00695C),
+  const CategoryModel(id: 'others',      name: 'Autres',           icon: Icons.category_outlined, count: 0,     colorValue: 0xFF5D4037),
 ];
 
 // ─── Annonces en vedette — réalistes RDC ───────────────────────────────────────

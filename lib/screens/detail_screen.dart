@@ -353,7 +353,7 @@ class _DetailScreenState extends State<DetailScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Badges ligne
-          if (ad.isUrgent || ad.isTopAd || ad.isVerified || ad.isAvailableOnline)
+          if (ad.isUrgent || ad.isTopAd || ad.isAvailableOnline)
             Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: Wrap(
@@ -371,12 +371,6 @@ class _DetailScreenState extends State<DetailScreen> {
                       label: 'URGENT',
                       icon: Icons.bolt_rounded,
                       color: AppColors.badgeUrgent,
-                    ),
-                  if (ad.isVerified)
-                    _Badge(
-                      label: 'VÉRIFIÉ',
-                      icon: Icons.verified_rounded,
-                      color: AppColors.badgeVerified,
                     ),
                   if (ad.isAvailableOnline)
                     _Badge(
@@ -458,20 +452,23 @@ class _DetailScreenState extends State<DetailScreen> {
         'label': 'Localisation',
         'value': ad.location,
       },
-      {
-        'icon': Icons.sell_outlined,
-        'label': 'État',
-        'value': ad.isNegotiable
-            ? 'Négociable'
-            : ad.isFree
-                ? 'Gratuit'
-                : 'Prix fixe',
-      },
-      {
-        'icon': Icons.inventory_2_outlined,
-        'label': 'Disponibilité',
-        'value': ad.isAvailableOnline ? 'En ligne' : 'En personne',
-      },
+      // État / Disponibilité non pertinents pour l'immobilier
+      if (ad.category != 'Immobilier') ...[
+        {
+          'icon': Icons.sell_outlined,
+          'label': 'État',
+          'value': ad.isNegotiable
+              ? 'Négociable'
+              : ad.isFree
+                  ? 'Gratuit'
+                  : 'Prix fixe',
+        },
+        {
+          'icon': Icons.inventory_2_outlined,
+          'label': 'Disponibilité',
+          'value': ad.isAvailableOnline ? 'En ligne' : 'En personne',
+        },
+      ],
     ];
 
     return Container(
@@ -663,7 +660,6 @@ class _DetailScreenState extends State<DetailScreen> {
 
   List<Widget> _buildTags(AdModel ad) {
     final tags = <String>[];
-    if (ad.isVerified) tags.add('Vendeur vérifié');
     if (ad.isUrgent) tags.add('Vente urgente');
     if (!ad.isFree && !ad.isNegotiable) tags.add('Prix fixe');
     if (ad.isNegotiable) tags.add('Négociable');
@@ -758,11 +754,6 @@ class _DetailScreenState extends State<DetailScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                        if (ad.isVerified) ...[
-                          const SizedBox(width: 5),
-                          const Icon(Icons.verified_rounded,
-                              size: 16, color: AppColors.badgeVerified),
-                        ],
                       ],
                     ),
                     const SizedBox(height: 3),

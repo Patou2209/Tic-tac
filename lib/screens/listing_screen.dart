@@ -104,8 +104,10 @@ final List<AdModel> allAds = [
 class ListingScreen extends StatefulWidget {
   final CategoryModel? category;
   final String? searchQuery;
+  final bool openFilters;
 
-  const ListingScreen({super.key, this.category, this.searchQuery});
+  const ListingScreen(
+      {super.key, this.category, this.searchQuery, this.openFilters = false});
 
   @override
   State<ListingScreen> createState() => _ListingScreenState();
@@ -123,13 +125,12 @@ class _ListingScreenState extends State<ListingScreen> {
     ('recent', 'Plus récentes'),
     ('price_asc', 'Prix croissant'),
     ('price_desc', 'Prix décroissant'),
-    ('verified', 'Vendeurs vérifiés'),
   ];
 
   final List<String> _conditionFilters = [
     'Neuf', 'Très bon état', 'Bon état', 'Usagé', 'Pour pièces',
   ];
-  final List<String> _sellerFilters = ['Particulier', 'Professionnel', 'Vérifié'];
+  final List<String> _sellerFilters = ['Particulier', 'Professionnel'];
 
   List<AdModel> _sourceAds = [];
   bool _isLoading = true;
@@ -139,7 +140,10 @@ class _ListingScreenState extends State<ListingScreen> {
     super.initState();
     _searchCtrl.text = widget.searchQuery ?? '';
     _selectedCategory = widget.category?.name;
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAds());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadAds();
+      if (widget.openFilters && mounted) _showFilterSheet();
+    });
   }
 
   Future<void> _loadAds() async {
@@ -170,7 +174,16 @@ class _ListingScreenState extends State<ListingScreen> {
   List<AdModel> get _filteredAds {
     var ads = _sourceAds.where((ad) {
       if (_selectedCategory != null && _selectedCategory!.isNotEmpty) {
-        if (ad.category != _selectedCategory) return false;
+        if (_selectedCategory == 'Autres') {
+          // « Autres » ramasse toutes les annonces hors catégories définies
+          final known = sampleCategories
+              .where((c) => c.name != 'Autres')
+              .map((c) => c.name)
+              .toSet();
+          if (known.contains(ad.category)) return false;
+        } else if (ad.category != _selectedCategory) {
+          return false;
+        }
       }
       if (_searchCtrl.text.isNotEmpty) {
         if (!ad.title.toLowerCase().contains(_searchCtrl.text.toLowerCase())) {
@@ -190,8 +203,6 @@ class _ListingScreenState extends State<ListingScreen> {
         ads.sort((a, b) => (a.price ?? 0).compareTo(b.price ?? 0));
       case 'price_desc':
         ads.sort((a, b) => (b.price ?? 0).compareTo(a.price ?? 0));
-      case 'verified':
-        ads.sort((a, b) => b.isVerified ? 1 : -1);
       default:
         break;
     }
@@ -923,17 +934,6 @@ class _ListAdCardState extends State<_ListAdCard> {
                           style: const TextStyle(
                               fontSize: 11, color: AppColors.textLight)),
                       const Spacer(),
-                      if (widget.ad.isVerified)
-                        Row(children: const [
-                          Icon(Icons.verified_rounded,
-                              size: 13, color: AppColors.badgeVerified),
-                          SizedBox(width: 3),
-                          Text('Vérifié',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.badgeVerified,
-                                  fontWeight: FontWeight.w600)),
-                        ]),
                       if (widget.ad.isTopAd)
                         Container(
                           padding: const EdgeInsets.symmetric(

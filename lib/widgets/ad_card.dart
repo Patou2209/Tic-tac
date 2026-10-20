@@ -163,17 +163,7 @@ class _AdCardState extends State<AdCard> {
                                 fontSize: 11,
                                 color: AppColors.textLight)),
                       ]),
-                      if (widget.ad.isVerified)
-                        Row(children: const [
-                          Icon(Icons.verified_rounded,
-                              size: 13, color: AppColors.badgeVerified),
-                          SizedBox(width: 2),
-                          Text('Vérifié',
-                              style: TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.badgeVerified,
-                                  fontWeight: FontWeight.w600)),
-                        ]),
+                      const SizedBox.shrink(),
                     ],
                   ),
                 ],
