@@ -7,6 +7,8 @@ import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../services/favorites_service.dart';
 import '../widgets/ad_image.dart';
+import 'seller_profile_screen.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 
 // ─── Extra photos pour le carrousel ────────────────────────────────────────────
 List<String> _buildPhotoUrls(AdModel ad) {
@@ -82,6 +84,12 @@ class _DetailScreenState extends State<DetailScreen> {
   List<AdModel> _similar = [];
   final PageController _photoController = PageController();
   int _currentPhoto = 0;
+  int _sellerAdsCount = 0;
+  bool _sellerCertified = false;
+  String _sellerMemberSince = '';
+
+  bool get _isJobAd => widget.ad.category == 'Emploi';
+  String get _sellerWord => _isJobAd ? 'Recruteur' : 'Vendeur';
 
   bool get _isFav => FavoritesService.instance.isFavorite(widget.ad.id);
 
@@ -104,11 +112,55 @@ class _DetailScreenState extends State<DetailScreen> {
     super.initState();
     _photos = _buildPhotoUrls(widget.ad);
     _loadSimilar();
+    _loadSellerInfo();
     FavoritesService.instance.addListener(_onFavChanged);
   }
 
   void _onFavChanged() {
     if (mounted) setState(() {});
+  }
+
+  /// Charge les vraies infos du vendeur : nb d'annonces en ligne,
+  /// certification et anciennete.
+  Future<void> _loadSellerInfo() async {
+    final ad = widget.ad;
+    int count = 0;
+    bool certified = false;
+    String since = '';
+    try {
+      final all = await AdsService.instance.fetchAll();
+      count = all.where((a) {
+        if (!a.isOnline) return false;
+        if (ad.userId.isNotEmpty) return a.userId == ad.userId;
+        return a.sellerName == ad.sellerName;
+      }).length;
+      if (ad.userId.isNotEmpty) {
+        final doc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(ad.userId)
+            .get();
+        certified = (doc.data()?['is_certified'] as bool?) ?? false;
+        final created = doc.data()?['created_at'];
+        if (created is Timestamp) {
+          final d = created.toDate();
+          since = '${d.month.toString().padLeft(2, '0')}/${d.year}';
+        }
+      }
+    } catch (_) {}
+    if (!mounted) return;
+    setState(() {
+      _sellerAdsCount = count;
+      _sellerCertified = certified;
+      _sellerMemberSince = since;
+    });
+  }
+
+  void _openSellerProfile() {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+          builder: (_) => SellerProfileScreen(ad: widget.ad)),
+    );
   }
 
   Future<void> _loadSimilar() async {
@@ -452,8 +504,28 @@ class _DetailScreenState extends State<DetailScreen> {
         'label': 'Localisation',
         'value': ad.location,
       },
-      // État / Disponibilité non pertinents pour l'immobilier
-      if (ad.category != 'Immobilier') ...[
+      // Attributs specifiques selon la categorie
+      if (ad.category == 'Véhicules') ...[
+        {
+          'icon': Icons.sell_outlined,
+          'label': 'État',
+          'value': ad.conditionLabel.isNotEmpty
+              ? ad.conditionLabel
+              : 'Occasion',
+        },
+      ] else if (ad.category == 'Emploi') ...[
+        {
+          'icon': Icons.business_center_outlined,
+          'label': 'Type',
+          'value':
+              ad.jobTypeLabel.isNotEmpty ? ad.jobTypeLabel : 'Présentiel',
+        },
+        {
+          'icon': Icons.group_outlined,
+          'label': 'Nombre de postes',
+          'value': '${ad.positionsCount}',
+        },
+      ] else if (ad.category != 'Immobilier') ...[
         {
           'icon': Icons.sell_outlined,
           'label': 'État',
@@ -699,9 +771,9 @@ class _DetailScreenState extends State<DetailScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Vendeur',
-            style: TextStyle(
+          Text(
+            _sellerWord,
+            style: const TextStyle(
               fontSize: 15,
               fontWeight: FontWeight.w700,
               color: AppColors.textPrimary,
@@ -745,7 +817,9 @@ class _DetailScreenState extends State<DetailScreen> {
                           child: Text(
                             ad.sellerName.isNotEmpty
                                 ? ad.sellerName
-                                : 'Vendeur particulier',
+                                : (_isJobAd
+                                    ? 'Recruteur'
+                                    : 'Vendeur particulier'),
                             style: const TextStyle(
                               fontSize: 15,
                               fontWeight: FontWeight.w700,
@@ -754,62 +828,59 @@ class _DetailScreenState extends State<DetailScreen> {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (_sellerCertified) ...[
+                          const SizedBox(width: 5),
+                          const Icon(Icons.verified_rounded,
+                              size: 16, color: Color(0xFF1976D2)),
+                        ],
                       ],
                     ),
                     const SizedBox(height: 3),
                     Row(
                       children: [
-                        const Icon(Icons.access_time_outlined,
+                        const Icon(Icons.person_outline_rounded,
                             size: 12, color: AppColors.textLight),
                         const SizedBox(width: 4),
-                        const Text(
-                          'Répond généralement en moins d\'1h',
-                          style: TextStyle(
-                              fontSize: 11.5, color: AppColors.textLight),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    // étoiles fictives
-                    Row(
-                      children: [
-                        ...List.generate(
-                          5,
-                          (i) => Icon(
-                            i < 4
-                                ? Icons.star_rounded
-                                : Icons.star_half_rounded,
-                            size: 13,
-                            color: AppColors.badgeTopAd,
+                        Flexible(
+                          child: Text(
+                            _sellerMemberSince.isNotEmpty
+                                ? 'Membre depuis $_sellerMemberSince'
+                                : (_isJobAd
+                                    ? 'Recruteur sur Tic-Tac'
+                                    : 'Membre Tic-Tac'),
+                            style: const TextStyle(
+                                fontSize: 11.5,
+                                color: AppColors.textLight),
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Text(
-                          '4.5 (23 avis)',
-                          style: TextStyle(
-                              fontSize: 11, color: AppColors.textLight),
                         ),
                       ],
                     ),
                   ],
                 ),
               ),
-              // Bouton voir profil
-              OutlinedButton(
-                onPressed: () {},
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.primaryGreen,
-                  side: const BorderSide(color: AppColors.primaryGreen),
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(8)),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 6),
-                  textStyle: const TextStyle(
-                      fontSize: 12, fontWeight: FontWeight.w600),
-                ),
-                child: const Text('Profil'),
-              ),
             ],
+          ),
+          const SizedBox(height: 10),
+          // Bouton voir profil (pleine largeur, jamais tronqué)
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              onPressed: _openSellerProfile,
+              icon: const Icon(Icons.account_circle_outlined, size: 18),
+              label: Text(_isJobAd
+                  ? 'Voir le profil du recruteur'
+                  : 'Voir le profil du vendeur'),
+              style: OutlinedButton.styleFrom(
+                foregroundColor: AppColors.primaryGreen,
+                side: const BorderSide(color: AppColors.primaryGreen),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                textStyle: const TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ),
           ),
           const SizedBox(height: 14),
           // Stats vendeur
@@ -822,13 +893,19 @@ class _DetailScreenState extends State<DetailScreen> {
             child: IntrinsicHeight(
               child: Row(
                 children: [
-                  _SellerStat(value: '14', label: 'Annonces'),
+                  _SellerStat(
+                      value: '$_sellerAdsCount',
+                      label: _sellerAdsCount > 1 ? 'Annonces' : 'Annonce'),
                   const VerticalDivider(
                       width: 1, color: AppColors.divider, indent: 4, endIndent: 4),
-                  _SellerStat(value: '98%', label: 'Taux réponse'),
+                  _SellerStat(
+                      value: _sellerCertified ? 'Certifié' : 'Standard',
+                      label: 'Statut'),
                   const VerticalDivider(
                       width: 1, color: AppColors.divider, indent: 4, endIndent: 4),
-                  _SellerStat(value: 'Kinshasa', label: 'Localisation'),
+                  _SellerStat(
+                      value: ad.location.split(',').first.trim(),
+                      label: 'Localisation'),
                 ],
               ),
             ),
@@ -885,7 +962,9 @@ class _DetailScreenState extends State<DetailScreen> {
     final tips = [
       _SafetyTip(
         icon: Icons.handshake_outlined,
-        text: 'Rencontrez le vendeur dans un lieu public animé',
+        text: _isJobAd
+            ? 'Rencontrez le recruteur dans un lieu public animé'
+            : 'Rencontrez le vendeur dans un lieu public animé',
       ),
       _SafetyTip(
         icon: Icons.visibility_outlined,
@@ -1172,7 +1251,9 @@ class _DetailScreenState extends State<DetailScreen> {
             child: ElevatedButton.icon(
               onPressed: _whatsappSeller,
               icon: const Icon(Icons.chat_rounded, size: 18),
-              label: const Text('Contacter le vendeur'),
+              label: Text(_isJobAd
+                  ? 'Contacter le recruteur'
+                  : 'Contacter le vendeur'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryGreen,
                 foregroundColor: Colors.white,

@@ -10,6 +10,8 @@ import 'edit_profile_screen.dart';
 import 'my_ads_screen.dart';
 import 'favorites_screen.dart';
 import 'admin_dashboard_screen.dart';
+import 'certification_screen.dart';
+import '../services/certification_service.dart';
 
 /// Écran "Mon Compte" — affiché après connexion.
 class AccountScreen extends StatefulWidget {
@@ -21,6 +23,7 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   Map<String, dynamic>? _profile;
+  String _certStatus = CertStatus.none;
   bool _loading = true;
   int _usedThisMonth = 0;
   int _freeQuota = 2;
@@ -33,6 +36,7 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _load() async {
     final p = await AuthService.instance.fetchProfile();
+    final cert = await CertificationService.instance.myStatus();
     final isAdmin = (p?['role'] as String?) == 'admin';
     // Quota du mois
     int used = 0;
@@ -53,6 +57,7 @@ class _AccountScreenState extends State<AccountScreen> {
     if (mounted) {
       setState(() {
         _profile = p;
+        _certStatus = cert;
         _usedThisMonth = used;
         _freeQuota = quota;
         _loading = false;
@@ -260,6 +265,21 @@ class _AccountScreenState extends State<AccountScreen> {
                             context,
                             MaterialPageRoute(
                                 builder: (_) => const FavoritesScreen()))),
+                    _MenuTile(
+                        icon: Icons.verified_outlined,
+                        label: _certStatus == CertStatus.certified
+                            ? 'Certification — Certifié'
+                            : _certStatus == CertStatus.reviewing
+                                ? 'Certification — En validation'
+                                : 'Demander la certification',
+                        onTap: () async {
+                          await Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                  builder: (_) =>
+                                      const CertificationScreen()));
+                          _load();
+                        }),
                   ],
                   _MenuTile(
                       icon: Icons.chat_bubble_outline_rounded,

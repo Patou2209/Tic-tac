@@ -5,6 +5,7 @@ import '../services/admin_service.dart';
 import '../services/auth_service.dart';
 import '../services/notifications_service.dart';
 import '../services/settings_service.dart';
+import '../services/certification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
 import 'admin_notifications_screen.dart';
@@ -32,6 +33,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   int _usersCount = 0;
+  List<Map<String, dynamic>> _certRequests = [];
 
   @override
   void initState() {
@@ -63,11 +65,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       final results = await Future.wait([
         AdsService.instance.fetchAll(forceRefresh: true),
         AdminService.instance.usersCount(),
+        CertificationService.instance.pendingRequests(),
       ]);
       if (!mounted) return;
       setState(() {
         _ads = results[0] as List<AdModel>;
         _usersCount = results[1] as int;
+        _certRequests = results[2] as List<Map<String, dynamic>>;
         _loading = false;
       });
     } catch (e) {
@@ -113,7 +117,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   const Text('Paiements'),
-                  if (_pendingPayments.isNotEmpty) ...[
+                  if (_pendingPayments.isNotEmpty ||
+                      _certRequests.isNotEmpty) ...[
                     const SizedBox(width: 5),
                     Container(
                       padding: const EdgeInsets.symmetric(
@@ -122,7 +127,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                         color: AppColors.accentOrange,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: Text('${_pendingPayments.length}',
+                      child: Text(
+                          '${_pendingPayments.length + _certRequests.length}',
                           style: const TextStyle(
                               fontSize: 11,
                               color: Colors.white,
@@ -550,29 +556,55 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   Widget _paymentsTab() {
     final pending = _pendingPayments;
+    final certs = _certRequests;
+    if (pending.isEmpty && certs.isEmpty) {
+      return RefreshIndicator(
+        color: AppColors.primaryGreen,
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          children: const [
+            SizedBox(height: 120),
+            Icon(Icons.task_alt_rounded,
+                size: 56, color: AppColors.badgeOnline),
+            SizedBox(height: 12),
+            Center(
+                child: Text('Aucun paiement en attente de validation.',
+                    style: TextStyle(color: AppColors.textSecondary))),
+          ],
+        ),
+      );
+    }
     return RefreshIndicator(
       color: AppColors.primaryGreen,
       onRefresh: _load,
-      child: pending.isEmpty
-          ? ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              children: const [
-                SizedBox(height: 120),
-                Icon(Icons.task_alt_rounded,
-                    size: 56, color: AppColors.badgeOnline),
-                SizedBox(height: 12),
-                Center(
-                    child: Text('Aucun paiement en attente de validation.',
-                        style: TextStyle(color: AppColors.textSecondary))),
-              ],
-            )
-          : ListView.builder(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(14),
-              itemCount: pending.length,
-              itemBuilder: (context, index) =>
-                  _PaymentCard(ad: pending[index], onDone: _load),
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(14),
+        children: [
+          // ── Demandes de certification ──
+          if (certs.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Certifications à valider',
+                  style:
+                      TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
             ),
+            ...certs.map((c) => _CertRequestCard(data: c, onDone: _load)),
+            const SizedBox(height: 10),
+          ],
+          // ── Paiements d'annonces ──
+          if (pending.isNotEmpty) ...[
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text('Paiements d\'annonces',
+                  style:
+                      TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
+            ),
+            ...pending.map((ad) => _PaymentCard(ad: ad, onDone: _load)),
+          ],
+        ],
+      ),
     );
   }
 
@@ -740,6 +772,176 @@ class _PaymentCardState extends State<_PaymentCard> {
   }
 }
 
+/// Carte d'une demande de certification en attente de validation.
+class _CertRequestCard extends StatefulWidget {
+  final Map<String, dynamic> data;
+  final VoidCallback onDone;
+  const _CertRequestCard({required this.data, required this.onDone});
+
+  @override
+  State<_CertRequestCard> createState() => _CertRequestCardState();
+}
+
+class _CertRequestCardState extends State<_CertRequestCard> {
+  bool _busy = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final d = widget.data;
+    final name = (d['name'] as String?) ?? 'Utilisateur';
+    final email = (d['email'] as String?) ?? '';
+    final phone = (d['phone'] as String?) ?? '';
+    final methodId =
+        (d['certification_payment_method'] as String?) ?? 'mpesa';
+    final method = PaymentMethod.byId(methodId);
+    final payer = (d['certification_payer_number'] as String?) ?? '—';
+    final ref = (d['certification_payment_reference'] as String?) ?? '';
+    final initials = name.trim().isNotEmpty
+        ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
+        : 'US';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF1976D2), width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor:
+                    const Color(0xFF1976D2).withValues(alpha: 0.12),
+                child: Text(initials,
+                    style: const TextStyle(
+                        color: Color(0xFF1976D2),
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        const Icon(Icons.verified_rounded,
+                            size: 15, color: Color(0xFF1976D2)),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w700)),
+                        ),
+                      ],
+                    ),
+                    if (email.isNotEmpty)
+                      Text(email,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                              fontSize: 12,
+                              color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.asset(method.asset,
+                    height: 30, width: 44, fit: BoxFit.contain),
+              ),
+            ],
+          ),
+          const Divider(height: 18),
+          _infoRow('Demande', 'Badge de certification'),
+          _infoRow('Opérateur', method.name),
+          _infoRow('Numéro payeur', payer),
+          if (ref.isNotEmpty) _infoRow('Référence', ref),
+          if (phone.isNotEmpty) _infoRow('Téléphone', phone),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _decide(false),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: const Text('Rejeter'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.red,
+                    side: const BorderSide(color: Colors.red),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _busy ? null : () => _decide(true),
+                  icon: const Icon(Icons.verified_rounded, size: 18),
+                  label: const Text('Certifier'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF1976D2),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(
+          children: [
+            SizedBox(
+                width: 110,
+                child: Text(label,
+                    style: const TextStyle(
+                        fontSize: 12.5, color: AppColors.textSecondary))),
+            Expanded(
+                child: Text(value,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w700))),
+          ],
+        ),
+      );
+
+  Future<void> _decide(bool approve) async {
+    final uid = (widget.data['uid'] as String?) ?? '';
+    if (uid.isEmpty) return;
+    setState(() => _busy = true);
+    final err = approve
+        ? await CertificationService.instance.approve(uid)
+        : await CertificationService.instance.reject(uid);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(err ??
+          (approve
+              ? 'Utilisateur certifié !'
+              : 'Demande rejetée.')),
+      backgroundColor: err == null
+          ? (approve ? const Color(0xFF1976D2) : Colors.orange)
+          : Colors.red,
+    ));
+    if (err == null) widget.onDone();
+  }
+}
+
 /// Onglet Paramètres (prix, quota, numéros Mobile Money).
 class AdminSettingsTab extends StatefulWidget {
   final VoidCallback onSaved;
@@ -756,6 +958,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
   final _mpesaCtrl = TextEditingController();
   final _orangeCtrl = TextEditingController();
   final _airtelCtrl = TextEditingController();
+  final _certFcCtrl = TextEditingController();
+  final _certUsdCtrl = TextEditingController();
   bool _loading = true;
   bool _busy = false;
 
@@ -776,6 +980,10 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     _mpesaCtrl.text = s.mpesaNumber;
     _orangeCtrl.text = s.orangeNumber;
     _airtelCtrl.text = s.airtelNumber;
+    _certFcCtrl.text = s.certPriceFc.toInt().toString();
+    _certUsdCtrl.text = s.certPriceUsd % 1 == 0
+        ? s.certPriceUsd.toInt().toString()
+        : s.certPriceUsd.toString();
     setState(() => _loading = false);
   }
 
@@ -787,6 +995,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     _mpesaCtrl.dispose();
     _orangeCtrl.dispose();
     _airtelCtrl.dispose();
+    _certFcCtrl.dispose();
+    _certUsdCtrl.dispose();
     super.dispose();
   }
 
@@ -799,6 +1009,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
       mpesaNumber: _mpesaCtrl.text.trim(),
       orangeNumber: _orangeCtrl.text.trim(),
       airtelNumber: _airtelCtrl.text.trim(),
+      certPriceFc: double.tryParse(_certFcCtrl.text.trim()) ?? 25000,
+      certPriceUsd: double.tryParse(_certUsdCtrl.text.trim()) ?? 10,
     );
     final err = await SettingsService.instance.save(settings);
     if (!mounted) return;
@@ -835,6 +1047,26 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
           const SizedBox(height: 12),
           _field(_quotaCtrl, 'Annonces gratuites par mois / utilisateur',
               Icons.card_giftcard_rounded, TextInputType.number),
+          const SizedBox(height: 24),
+          const Text('Certification des utilisateurs',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Prix que paie un utilisateur pour obtenir le badge certifié.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                  child: _field(_certFcCtrl, 'Prix certification (FC)',
+                      Icons.verified_rounded, TextInputType.number)),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: _field(_certUsdCtrl, 'Prix certification (\$)',
+                      Icons.verified_outlined, TextInputType.number)),
+            ],
+          ),
           const SizedBox(height: 24),
           const Text('Numéros de paiement Mobile Money',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),

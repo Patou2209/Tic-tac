@@ -76,6 +76,10 @@ class AdModel {
   final String currency; // 'FC' ou 'USD'
   final DateTime expiresAt;
   final String paymentStatus; // free | pending | reviewing | approved
+  final String condition; // '' | 'neuf' | 'occasion' (Vehicules)
+  final String jobType; // '' | 'presentiel' | 'distance' | 'hybride' (Emploi)
+  final int positionsCount; // nombre de postes (Emploi)
+  final double? salaryMax; // salaire max (Emploi, plage: price = min)
 
   AdModel({
     required this.id,
@@ -101,6 +105,10 @@ class AdModel {
     this.currency = 'FC',
     DateTime? expiresAt,
     this.paymentStatus = AdPayment.free,
+    this.condition = '',
+    this.jobType = '',
+    this.positionsCount = 1,
+    this.salaryMax,
   })  : createdAt = createdAt ?? DateTime.now(),
         expiresAt = expiresAt ??
             (createdAt ?? DateTime.now())
@@ -127,9 +135,45 @@ class AdModel {
 
   String get paymentLabel => AdPayment.label(paymentStatus);
 
+  /// Libelle du type d'emploi
+  String get jobTypeLabel {
+    switch (jobType) {
+      case 'presentiel':
+        return 'Présentiel';
+      case 'distance':
+        return 'À distance';
+      case 'hybride':
+        return 'Hybride';
+      default:
+        return '';
+    }
+  }
+
+  /// Libelle de l'etat (Vehicules)
+  String get conditionLabel {
+    switch (condition) {
+      case 'neuf':
+        return 'Neuf';
+      case 'occasion':
+        return 'Occasion';
+      default:
+        return '';
+    }
+  }
+
+  static String _fmt(double v) => v.toInt().toString().replaceAllMapped(
+        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+        (m) => '${m[1]}.',
+      );
+
   String get priceDisplay {
     if (isFree) return 'Gratuit';
     if (isNegotiable) return 'À négocier';
+    // Emploi : plage de salaire (ex. 100 - 120 \$)
+    if (salaryMax != null && price != null && salaryMax! > price!) {
+      final unit = currency == 'USD' ? '\$' : 'FC';
+      return '${_fmt(price!)} - ${_fmt(salaryMax!)} $unit';
+    }
     if (price != null) {
       // Format: 1.500.000 FC  ou  1.500 \$
       final formatted = price!.toInt().toString().replaceAllMapped(

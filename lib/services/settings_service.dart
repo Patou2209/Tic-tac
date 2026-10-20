@@ -10,6 +10,8 @@ class AppSettings {
   final String mpesaNumber;
   final String orangeNumber;
   final String airtelNumber;
+  final double certPriceFc;
+  final double certPriceUsd;
 
   const AppSettings({
     this.adPriceFc = 5000,
@@ -18,6 +20,8 @@ class AppSettings {
     this.mpesaNumber = '',
     this.orangeNumber = '',
     this.airtelNumber = '',
+    this.certPriceFc = 25000,
+    this.certPriceUsd = 10,
   });
 
   factory AppSettings.fromMap(Map<String, dynamic> data) {
@@ -30,6 +34,8 @@ class AppSettings {
       mpesaNumber: (data['mpesa_number'] as String?) ?? '',
       orangeNumber: (data['orange_number'] as String?) ?? '',
       airtelNumber: (data['airtel_number'] as String?) ?? '',
+      certPriceFc: toD(data['cert_price_fc'], 25000),
+      certPriceUsd: toD(data['cert_price_usd'], 10),
     );
   }
 
@@ -40,6 +46,8 @@ class AppSettings {
         'mpesa_number': mpesaNumber,
         'orange_number': orangeNumber,
         'airtel_number': airtelNumber,
+        'cert_price_fc': certPriceFc,
+        'cert_price_usd': certPriceUsd,
       };
 
   String get priceDisplay {
@@ -48,6 +56,14 @@ class AppSettings {
           (m) => '${m[1]}.',
         );
     return '$fc FC (ou ${adPriceUsd.toStringAsFixed(adPriceUsd % 1 == 0 ? 0 : 2)} \$)';
+  }
+
+  String get certPriceDisplay {
+    final fc = certPriceFc.toInt().toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (m) => '${m[1]}.',
+        );
+    return '$fc FC (ou ${certPriceUsd.toStringAsFixed(certPriceUsd % 1 == 0 ? 0 : 2)} \$)';
   }
 }
 

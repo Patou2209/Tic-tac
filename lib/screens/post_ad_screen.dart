@@ -35,6 +35,13 @@ class _PostAdScreenState extends State<PostAdScreen> {
   String _city = kDefaultCity;
   String _priceType = 'fixed'; // fixed | negotiable | free
   String _currency = 'FC'; // FC | USD
+  String _condition = 'occasion'; // neuf | occasion (Vehicules)
+  String _jobType = 'presentiel'; // presentiel | distance | hybride (Emploi)
+  final _positionsCtrl = TextEditingController(text: '1');
+  final _salaryMaxCtrl = TextEditingController();
+
+  bool get _isVehicle => _category == 'Véhicules';
+  bool get _isJob => _category == 'Emploi';
   bool _busy = false;
   String? _error;
 
@@ -64,6 +71,12 @@ class _PostAdScreenState extends State<PostAdScreen> {
       if (rdcCities.contains(ad.location)) {
         _city = ad.location;
       }
+      if (ad.condition.isNotEmpty) _condition = ad.condition;
+      if (ad.jobType.isNotEmpty) _jobType = ad.jobType;
+      _positionsCtrl.text = ad.positionsCount.toString();
+      if (ad.salaryMax != null) {
+        _salaryMaxCtrl.text = ad.salaryMax!.toInt().toString();
+      }
       // Décoder les photos base64 existantes
       for (final p in ad.photos) {
         if (p.startsWith('data:image')) {
@@ -81,6 +94,8 @@ class _PostAdScreenState extends State<PostAdScreen> {
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _priceCtrl.dispose();
+    _positionsCtrl.dispose();
+    _salaryMaxCtrl.dispose();
     super.dispose();
   }
 
@@ -144,8 +159,22 @@ class _PostAdScreenState extends State<PostAdScreen> {
       return;
     }
     if (_priceType == 'fixed' && priceTxt.isEmpty) {
-      setState(() => _error = 'Veuillez indiquer un prix.');
+      setState(() => _error = _isJob
+          ? 'Veuillez indiquer le salaire proposé.'
+          : 'Veuillez indiquer un prix.');
       return;
+    }
+
+    // Champs specifiques a la categorie
+    final condition = _isVehicle ? _condition : '';
+    final jobType = _isJob ? _jobType : '';
+    final positionsCount =
+        _isJob ? (int.tryParse(_positionsCtrl.text.trim()) ?? 1) : 1;
+    double? salaryMax;
+    if (_isJob && _priceType == 'fixed') {
+      final maxTxt =
+          _salaryMaxCtrl.text.trim().replaceAll(RegExp(r'[^\d]'), '');
+      if (maxTxt.isNotEmpty) salaryMax = double.tryParse(maxTxt);
     }
     if (_photos.length < kMinPhotos) {
       setState(() => _error =
@@ -176,6 +205,10 @@ class _PostAdScreenState extends State<PostAdScreen> {
         location: _city,
         photos: photoUris,
         currency: _currency,
+        condition: condition,
+        jobType: jobType,
+        positionsCount: positionsCount,
+        salaryMax: salaryMax,
       );
     } else {
       // Récupérer le profil pour nom + téléphone WhatsApp
@@ -206,6 +239,10 @@ class _PostAdScreenState extends State<PostAdScreen> {
         photos: photoUris,
         currency: _currency,
         paymentStatus: isFreeQuota ? AdPayment.free : AdPayment.pending,
+        condition: condition,
+        jobType: jobType,
+        positionsCount: positionsCount,
+        salaryMax: salaryMax,
       );
 
       // Si l'annonce est payante, rediriger vers l'écran de paiement
@@ -350,13 +387,46 @@ class _PostAdScreenState extends State<PostAdScreen> {
               ),
               const SizedBox(height: 16),
 
-              _label('Prix'),
+              // ── Vehicules : etat Neuf / Occasion ──
+              if (_isVehicle) ...[
+                _label('État du véhicule *'),
+                Row(children: [
+                  _conditionChip('neuf', 'Neuf'),
+                  const SizedBox(width: 8),
+                  _conditionChip('occasion', 'Occasion'),
+                ]),
+                const SizedBox(height: 16),
+              ],
+
+              // ── Emploi : type + nombre de postes ──
+              if (_isJob) ...[
+                _label('Type de travail *'),
+                Row(children: [
+                  _jobTypeChip('presentiel', 'Présentiel'),
+                  const SizedBox(width: 8),
+                  _jobTypeChip('distance', 'À distance'),
+                  const SizedBox(width: 8),
+                  _jobTypeChip('hybride', 'Hybride'),
+                ]),
+                const SizedBox(height: 16),
+                _label('Nombre de postes *'),
+                TextField(
+                  controller: _positionsCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: _dec('Ex: 1'),
+                ),
+                const SizedBox(height: 16),
+              ],
+
+              _label(_isJob ? 'Salaire' : 'Prix'),
               Row(children: [
-                _priceChip('fixed', 'Prix fixe'),
+                _priceChip('fixed', _isJob ? 'Montant / plage' : 'Prix fixe'),
                 const SizedBox(width: 8),
                 _priceChip('negotiable', 'À négocier'),
-                const SizedBox(width: 8),
-                _priceChip('free', 'Gratuit'),
+                if (!_isJob) ...[
+                  const SizedBox(width: 8),
+                  _priceChip('free', 'Gratuit'),
+                ],
               ]),
               if (_priceType == 'fixed') ...[
                 const SizedBox(height: 10),
@@ -379,11 +449,32 @@ class _PostAdScreenState extends State<PostAdScreen> {
                 TextField(
                   controller: _priceCtrl,
                   keyboardType: TextInputType.number,
-                  decoration: _dec(_currency == 'USD'
-                          ? 'Montant en Dollars US'
-                          : 'Montant en Francs Congolais')
+                  decoration: _dec(_isJob
+                          ? (_currency == 'USD'
+                              ? 'Salaire (ou minimum) en Dollars US'
+                              : 'Salaire (ou minimum) en Francs Congolais')
+                          : (_currency == 'USD'
+                              ? 'Montant en Dollars US'
+                              : 'Montant en Francs Congolais'))
                       .copyWith(suffixText: _currency == 'USD' ? '\$' : 'FC'),
                 ),
+                if (_isJob) ...[
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: _salaryMaxCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: _dec(
+                            'Salaire maximum (optionnel) — ex: 120')
+                        .copyWith(
+                            suffixText: _currency == 'USD' ? '\$' : 'FC'),
+                  ),
+                  const SizedBox(height: 4),
+                  const Text(
+                    'Astuce : indiquez un minimum et un maximum pour afficher une plage (ex : 100 - 120 \$).',
+                    style: TextStyle(
+                        fontSize: 11, color: AppColors.textLight),
+                  ),
+                ],
               ],
               const SizedBox(height: 16),
 
@@ -663,6 +754,64 @@ class _PostAdScreenState extends State<PostAdScreen> {
                         ? Colors.white
                         : AppColors.textSecondary)),
           ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _conditionChip(String value, String label) {
+    final selected = _condition == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _condition = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primaryGreen
+                : AppColors.primaryGreen.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+                color: selected
+                    ? AppColors.primaryGreen
+                    : AppColors.divider),
+          ),
+          child: Text(label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color:
+                      selected ? Colors.white : AppColors.textSecondary)),
+        ),
+      ),
+    );
+  }
+
+  Widget _jobTypeChip(String value, String label) {
+    final selected = _jobType == value;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () => setState(() => _jobType = value),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(
+            color: selected
+                ? AppColors.primaryGreen
+                : AppColors.primaryGreen.withValues(alpha: 0.06),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+                color: selected
+                    ? AppColors.primaryGreen
+                    : AppColors.divider),
+          ),
+          child: Text(label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color:
+                      selected ? Colors.white : AppColors.textSecondary)),
         ),
       ),
     );

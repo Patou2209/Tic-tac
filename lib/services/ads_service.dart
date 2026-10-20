@@ -223,6 +223,10 @@ class AdsService {
     required String location,
     List<String> photos = const [],
     String currency = 'FC',
+    String condition = '',
+    String jobType = '',
+    int positionsCount = 1,
+    double? salaryMax,
   }) async {
     try {
       await _db.collection('ads').doc(adId).update({
@@ -236,6 +240,10 @@ class AdsService {
         'photos': photos,
         'image_url': photos.isNotEmpty ? photos.first : '',
         'currency': currency,
+        'condition': condition,
+        'job_type': jobType,
+        'positions_count': positionsCount,
+        'salary_max': salaryMax,
       });
       _cache = null;
       return null;
@@ -320,6 +328,14 @@ class AdsService {
             : created.add(const Duration(days: kAdValidityDays)),
         paymentStatus:
             (data['payment_status'] as String?) ?? AdPayment.free,
+        condition: (data['condition'] as String?) ?? '',
+        jobType: (data['job_type'] as String?) ?? '',
+        positionsCount: (data['positions_count'] is num)
+            ? (data['positions_count'] as num).toInt()
+            : 1,
+        salaryMax: (data['salary_max'] is num)
+            ? (data['salary_max'] as num).toDouble()
+            : null,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('AdsService parse error for $id: $e');
@@ -352,6 +368,10 @@ class AdsService {
     List<String> photos = const [],
     String currency = 'FC',
     String paymentStatus = AdPayment.free,
+    String condition = '',
+    String jobType = '',
+    int positionsCount = 1,
+    double? salaryMax,
   }) async {
     try {
       final ref = await _db.collection('ads').add({
@@ -374,6 +394,10 @@ class AdsService {
         'status': AdStatus.active,
         'currency': currency,
         'payment_status': paymentStatus,
+        'condition': condition,
+        'job_type': jobType,
+        'positions_count': positionsCount,
+        'salary_max': salaryMax,
         'expires_at': Timestamp.fromDate(
             DateTime.now().add(const Duration(days: kAdValidityDays))),
         'created_at': FieldValue.serverTimestamp(),
