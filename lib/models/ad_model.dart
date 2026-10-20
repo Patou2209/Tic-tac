@@ -80,6 +80,7 @@ class AdModel {
   final String jobType; // '' | 'presentiel' | 'distance' | 'hybride' (Emploi)
   final int positionsCount; // nombre de postes (Emploi)
   final double? salaryMax; // salaire max (Emploi, plage: price = min)
+  final int quantity; // quantite disponible (Electronique, Maison & Jardin, Bureaux)
 
   AdModel({
     required this.id,
@@ -109,6 +110,7 @@ class AdModel {
     this.jobType = '',
     this.positionsCount = 1,
     this.salaryMax,
+    this.quantity = 1,
   })  : createdAt = createdAt ?? DateTime.now(),
         expiresAt = expiresAt ??
             (createdAt ?? DateTime.now())
@@ -279,6 +281,7 @@ final List<CategoryModel> sampleCategories = [
   const CategoryModel(id: 'sports',      name: 'Sports & Loisirs', icon: Icons.sports_soccer,     count: 980,   colorValue: 0xFF558B2F),
   const CategoryModel(id: 'baby',        name: 'Bébé & Enfant',   icon: Icons.child_care,        count: 870,   colorValue: 0xFF0277BD),
   const CategoryModel(id: 'services',    name: 'Services',         icon: Icons.handyman,          count: 2780,  colorValue: 0xFF37474F),
+  const CategoryModel(id: 'office',      name: 'Bureaux',          icon: Icons.business_center,   count: 0,     colorValue: 0xFF283593),
   const CategoryModel(id: 'appliances',  name: 'Électroménager',  icon: Icons.kitchen_outlined,  count: 0,     colorValue: 0xFF00695C),
   const CategoryModel(id: 'others',      name: 'Autres',           icon: Icons.category_outlined, count: 0,     colorValue: 0xFF5D4037),
 ];

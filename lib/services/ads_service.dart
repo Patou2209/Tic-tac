@@ -227,6 +227,7 @@ class AdsService {
     String jobType = '',
     int positionsCount = 1,
     double? salaryMax,
+    int quantity = 1,
   }) async {
     try {
       await _db.collection('ads').doc(adId).update({
@@ -244,6 +245,7 @@ class AdsService {
         'job_type': jobType,
         'positions_count': positionsCount,
         'salary_max': salaryMax,
+        'quantity': quantity,
       });
       _cache = null;
       return null;
@@ -336,6 +338,7 @@ class AdsService {
         salaryMax: (data['salary_max'] is num)
             ? (data['salary_max'] as num).toDouble()
             : null,
+        quantity: (data['quantity'] is num) ? (data['quantity'] as num).toInt() : 1,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('AdsService parse error for $id: $e');
@@ -372,6 +375,7 @@ class AdsService {
     String jobType = '',
     int positionsCount = 1,
     double? salaryMax,
+    int quantity = 1,
   }) async {
     try {
       final ref = await _db.collection('ads').add({
@@ -398,6 +402,7 @@ class AdsService {
         'job_type': jobType,
         'positions_count': positionsCount,
         'salary_max': salaryMax,
+        'quantity': quantity,
         'expires_at': Timestamp.fromDate(
             DateTime.now().add(const Duration(days: kAdValidityDays))),
         'created_at': FieldValue.serverTimestamp(),

@@ -525,20 +525,38 @@ class _DetailScreenState extends State<DetailScreen> {
           'label': 'Nombre de postes',
           'value': '${ad.positionsCount}',
         },
+      ] else if (ad.category == 'Électronique' ||
+          ad.category == 'Maison & Jardin' ||
+          ad.category == 'Bureaux' ||
+          ad.category == 'Électroménager') ...[
+        {
+          'icon': Icons.sell_outlined,
+          'label': 'État',
+          'value': ad.conditionLabel.isNotEmpty
+              ? ad.conditionLabel
+              : 'Occasion',
+        },
+        {
+          'icon': Icons.inventory_2_outlined,
+          'label': 'Quantité',
+          'value': '${ad.quantity}',
+        },
       ] else if (ad.category != 'Immobilier') ...[
         {
           'icon': Icons.sell_outlined,
           'label': 'État',
-          'value': ad.isNegotiable
-              ? 'Négociable'
-              : ad.isFree
-                  ? 'Gratuit'
-                  : 'Prix fixe',
+          'value': ad.conditionLabel.isNotEmpty
+              ? ad.conditionLabel
+              : (ad.isNegotiable
+                  ? 'Négociable'
+                  : ad.isFree
+                      ? 'Gratuit'
+                      : 'Prix fixe'),
         },
         {
           'icon': Icons.inventory_2_outlined,
-          'label': 'Disponibilité',
-          'value': ad.isAvailableOnline ? 'En ligne' : 'En personne',
+          'label': 'Quantité',
+          'value': '${ad.quantity}',
         },
       ],
     ];

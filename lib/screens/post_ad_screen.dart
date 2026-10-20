@@ -39,9 +39,17 @@ class _PostAdScreenState extends State<PostAdScreen> {
   String _jobType = 'presentiel'; // presentiel | distance | hybride (Emploi)
   final _positionsCtrl = TextEditingController(text: '1');
   final _salaryMaxCtrl = TextEditingController();
+  final _quantityCtrl = TextEditingController(text: '1');
 
   bool get _isVehicle => _category == 'Véhicules';
   bool get _isJob => _category == 'Emploi';
+
+  /// Catégories "produits" avec État Neuf/Occasion + Quantité
+  bool get _isProduct =>
+      _category == 'Électronique' ||
+      _category == 'Maison & Jardin' ||
+      _category == 'Bureaux' ||
+      _category == 'Électroménager';
   bool _busy = false;
   String? _error;
 
@@ -74,6 +82,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
       if (ad.condition.isNotEmpty) _condition = ad.condition;
       if (ad.jobType.isNotEmpty) _jobType = ad.jobType;
       _positionsCtrl.text = ad.positionsCount.toString();
+      _quantityCtrl.text = ad.quantity.toString();
       if (ad.salaryMax != null) {
         _salaryMaxCtrl.text = ad.salaryMax!.toInt().toString();
       }
@@ -96,6 +105,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
     _priceCtrl.dispose();
     _positionsCtrl.dispose();
     _salaryMaxCtrl.dispose();
+    _quantityCtrl.dispose();
     super.dispose();
   }
 
@@ -166,7 +176,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
     }
 
     // Champs specifiques a la categorie
-    final condition = _isVehicle ? _condition : '';
+    final condition = (_isVehicle || _isProduct) ? _condition : '';
     final jobType = _isJob ? _jobType : '';
     final positionsCount =
         _isJob ? (int.tryParse(_positionsCtrl.text.trim()) ?? 1) : 1;
@@ -176,6 +186,8 @@ class _PostAdScreenState extends State<PostAdScreen> {
           _salaryMaxCtrl.text.trim().replaceAll(RegExp(r'[^\d]'), '');
       if (maxTxt.isNotEmpty) salaryMax = double.tryParse(maxTxt);
     }
+    final quantity =
+        _isProduct ? (int.tryParse(_quantityCtrl.text.trim()) ?? 1) : 1;
     if (_photos.length < kMinPhotos) {
       setState(() => _error =
           'Ajoutez au moins $kMinPhotos photos de votre article (${_photos.length}/$kMinPhotos).');
@@ -209,6 +221,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         jobType: jobType,
         positionsCount: positionsCount,
         salaryMax: salaryMax,
+        quantity: quantity,
       );
     } else {
       // Récupérer le profil pour nom + téléphone WhatsApp
@@ -243,6 +256,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         jobType: jobType,
         positionsCount: positionsCount,
         salaryMax: salaryMax,
+        quantity: quantity,
       );
 
       // Si l'annonce est payante, rediriger vers l'écran de paiement
@@ -395,6 +409,24 @@ class _PostAdScreenState extends State<PostAdScreen> {
                   const SizedBox(width: 8),
                   _conditionChip('occasion', 'Occasion'),
                 ]),
+                const SizedBox(height: 16),
+              ],
+
+              // ── Produits : état Neuf / Occasion + quantité ──
+              if (_isProduct) ...[
+                _label('État *'),
+                Row(children: [
+                  _conditionChip('neuf', 'Neuf'),
+                  const SizedBox(width: 8),
+                  _conditionChip('occasion', 'Occasion'),
+                ]),
+                const SizedBox(height: 16),
+                _label('Quantité disponible *'),
+                TextField(
+                  controller: _quantityCtrl,
+                  keyboardType: TextInputType.number,
+                  decoration: _dec('Ex: 1'),
+                ),
                 const SizedBox(height: 16),
               ],
 
