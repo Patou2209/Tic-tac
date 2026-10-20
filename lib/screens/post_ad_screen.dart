@@ -5,7 +5,9 @@ import 'package:image_picker/image_picker.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
+import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
+import 'payment_screen.dart';
 
 /// Écran de publication / modification d'annonce.
 /// Le numéro WhatsApp du profil est utilisé comme contact vendeur.
@@ -184,6 +186,12 @@ class _PostAdScreenState extends State<PostAdScreen> {
           'Vendeur Tic-Tac';
       final sellerPhone = (profile?['phone'] as String?) ?? '';
 
+      // ── Quota mensuel : 2 annonces gratuites, ensuite payant ──
+      final settings = await SettingsService.instance.fetch();
+      final publishedThisMonth =
+          await AdsService.instance.countThisMonth(user?.uid ?? '');
+      final isFreeQuota = publishedThisMonth < settings.freeAdsPerMonth;
+
       err = await AdsService.instance.publishAd(
         title: title,
         description: desc,
@@ -197,7 +205,64 @@ class _PostAdScreenState extends State<PostAdScreen> {
         userId: user?.uid ?? '',
         photos: photoUris,
         currency: _currency,
+        paymentStatus: isFreeQuota ? AdPayment.free : AdPayment.pending,
       );
+
+      // Si l'annonce est payante, rediriger vers l'écran de paiement
+      if (err == null && !isFreeQuota) {
+        final adId = AdsService.instance.lastPublishedAdId;
+        if (!mounted) return;
+        setState(() => _busy = false);
+        await showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16)),
+            title: const Row(children: [
+              Icon(Icons.payments_rounded, color: AppColors.accentOrange),
+              SizedBox(width: 10),
+              Expanded(child: Text('Annonce payante')),
+            ]),
+            content: Text(
+                'Vous avez déjà utilisé vos ${settings.freeAdsPerMonth} '
+                'annonces gratuites ce mois-ci. Pour mettre cette annonce '
+                'en ligne, un paiement de ${settings.priceDisplay} est requis.'),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('Payer plus tard'),
+              ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.accentOrange,
+                    foregroundColor: Colors.white),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  if (adId != null) {
+                    Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => PaymentScreen(
+                                adId: adId, adTitle: title)));
+                  }
+                },
+                child: const Text('Payer maintenant'),
+              ),
+            ],
+          ),
+        );
+        if (!mounted) return;
+        Navigator.of(context).pop(true);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Annonce enregistrée. Elle sera en ligne après paiement.'),
+            backgroundColor: AppColors.badgeTopAd,
+          ),
+        );
+        return;
+      }
     }
 
     if (!mounted) return;

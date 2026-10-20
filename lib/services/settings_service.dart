@@ -1,0 +1,127 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
+
+/// Paramètres globaux de l'application, configurables depuis le
+/// dashboard admin. Stockés dans Firestore : settings/app.
+class AppSettings {
+  final double adPriceFc;
+  final double adPriceUsd;
+  final int freeAdsPerMonth;
+  final String mpesaNumber;
+  final String orangeNumber;
+  final String airtelNumber;
+
+  const AppSettings({
+    this.adPriceFc = 5000,
+    this.adPriceUsd = 2,
+    this.freeAdsPerMonth = 2,
+    this.mpesaNumber = '',
+    this.orangeNumber = '',
+    this.airtelNumber = '',
+  });
+
+  factory AppSettings.fromMap(Map<String, dynamic> data) {
+    double toD(dynamic v, double def) => v is num ? v.toDouble() : def;
+    int toI(dynamic v, int def) => v is num ? v.toInt() : def;
+    return AppSettings(
+      adPriceFc: toD(data['ad_price_fc'], 5000),
+      adPriceUsd: toD(data['ad_price_usd'], 2),
+      freeAdsPerMonth: toI(data['free_ads_per_month'], 2),
+      mpesaNumber: (data['mpesa_number'] as String?) ?? '',
+      orangeNumber: (data['orange_number'] as String?) ?? '',
+      airtelNumber: (data['airtel_number'] as String?) ?? '',
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'ad_price_fc': adPriceFc,
+        'ad_price_usd': adPriceUsd,
+        'free_ads_per_month': freeAdsPerMonth,
+        'mpesa_number': mpesaNumber,
+        'orange_number': orangeNumber,
+        'airtel_number': airtelNumber,
+      };
+
+  String get priceDisplay {
+    final fc = adPriceFc.toInt().toString().replaceAllMapped(
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (m) => '${m[1]}.',
+        );
+    return '$fc FC (ou ${adPriceUsd.toStringAsFixed(adPriceUsd % 1 == 0 ? 0 : 2)} \$)';
+  }
+}
+
+/// Méthodes de paiement Mobile Money disponibles.
+class PaymentMethod {
+  final String id;
+  final String name;
+  final String asset;
+
+  const PaymentMethod(this.id, this.name, this.asset);
+
+  static const mpesa =
+      PaymentMethod('mpesa', 'M-Pesa', 'assets/images/mpesa.png');
+  static const orange =
+      PaymentMethod('orange', 'Orange Money', 'assets/images/orange_money.png');
+  static const airtel =
+      PaymentMethod('airtel', 'Airtel Money', 'assets/images/airtel_money.png');
+
+  static const all = [mpesa, orange, airtel];
+
+  static PaymentMethod byId(String id) =>
+      all.firstWhere((m) => m.id == id, orElse: () => mpesa);
+}
+
+/// Service de lecture/écriture des paramètres de l'application.
+class SettingsService {
+  SettingsService._();
+  static final SettingsService instance = SettingsService._();
+
+  final FirebaseFirestore _db = FirebaseFirestore.instance;
+
+  AppSettings? _cache;
+
+  /// Charge les paramètres (avec cache mémoire).
+  Future<AppSettings> fetch({bool forceRefresh = false}) async {
+    if (_cache != null && !forceRefresh) return _cache!;
+    try {
+      final doc = await _db.collection('settings').doc('app').get();
+      if (doc.exists && doc.data() != null) {
+        _cache = AppSettings.fromMap(doc.data()!);
+      } else {
+        _cache = const AppSettings();
+      }
+      return _cache!;
+    } catch (e) {
+      if (kDebugMode) debugPrint('SettingsService.fetch error: $e');
+      return _cache ?? const AppSettings();
+    }
+  }
+
+  /// Sauvegarde les paramètres (admin uniquement).
+  Future<String?> save(AppSettings settings) async {
+    try {
+      await _db
+          .collection('settings')
+          .doc('app')
+          .set(settings.toMap(), SetOptions(merge: true));
+      _cache = settings;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('SettingsService.save error: $e');
+      return 'Impossible d\'enregistrer les paramètres.';
+    }
+  }
+
+  /// Numéro de l'opérateur donné, selon les paramètres.
+  String numberFor(AppSettings s, String methodId) {
+    switch (methodId) {
+      case 'orange':
+        return s.orangeNumber;
+      case 'airtel':
+        return s.airtelNumber;
+      default:
+        return s.mpesaNumber;
+    }
+  }
+}

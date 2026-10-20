@@ -1,0 +1,776 @@
+import 'package:flutter/material.dart';
+import '../models/ad_model.dart';
+import '../services/ads_service.dart';
+import '../services/settings_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/ad_image.dart';
+import 'detail_screen.dart';
+
+/// Dashboard administrateur :
+/// - Vue de toutes les annonces par catégorie (+ retrait / suppression)
+/// - Validation des paiements Mobile Money
+/// - Paramètres (prix d'une annonce, quota gratuit, numéros de paiement)
+class AdminDashboardScreen extends StatefulWidget {
+  const AdminDashboardScreen({super.key});
+
+  @override
+  State<AdminDashboardScreen> createState() => _AdminDashboardScreenState();
+}
+
+class _AdminDashboardScreenState extends State<AdminDashboardScreen>
+    with SingleTickerProviderStateMixin {
+  late final TabController _tabs;
+  List<AdModel> _ads = [];
+  bool _loading = true;
+  String? _error;
+  String _categoryFilter = 'Toutes';
+
+  @override
+  void initState() {
+    super.initState();
+    _tabs = TabController(length: 3, vsync: this);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  @override
+  void dispose() {
+    _tabs.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final ads = await AdsService.instance.fetchAll(forceRefresh: true);
+      if (!mounted) return;
+      setState(() {
+        _ads = ads;
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = 'Impossible de charger les annonces.';
+        _loading = false;
+      });
+    }
+  }
+
+  List<AdModel> get _pendingPayments =>
+      _ads.where((a) => a.paymentStatus == AdPayment.reviewing).toList();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppColors.background,
+      appBar: AppBar(
+        backgroundColor: AppColors.primaryGreen,
+        foregroundColor: Colors.white,
+        title: const Text('Administration',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+        actions: [
+          IconButton(
+            tooltip: 'Actualiser',
+            onPressed: _load,
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabs,
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          labelStyle:
+              const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+          tabs: [
+            const Tab(text: 'Annonces'),
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Paiements'),
+                  if (_pendingPayments.isNotEmpty) ...[
+                    const SizedBox(width: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1.5),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentOrange,
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text('${_pendingPayments.length}',
+                          style: const TextStyle(
+                              fontSize: 11,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            const Tab(text: 'Paramètres'),
+          ],
+        ),
+      ),
+      body: SafeArea(
+        child: _loading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+                ? _errorView()
+                : TabBarView(
+                    controller: _tabs,
+                    children: [
+                      _adsTab(),
+                      _paymentsTab(),
+                      AdminSettingsTab(onSaved: _load),
+                    ],
+                  ),
+      ),
+    );
+  }
+
+  // ─── Onglet 1 : toutes les annonces par catégorie ─────────────────
+
+  Widget _adsTab() {
+    final categories = <String>{'Toutes', ..._ads.map((a) => a.category)};
+    final filtered = _categoryFilter == 'Toutes'
+        ? _ads
+        : _ads.where((a) => a.category == _categoryFilter).toList();
+
+    final online = _ads.where((a) => a.isOnline).length;
+    final expired = _ads.where((a) => a.isExpired).length;
+
+    return RefreshIndicator(
+      color: AppColors.primaryGreen,
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(14),
+        children: [
+          // Statistiques
+          Row(
+            children: [
+              _statCard('Total', '${_ads.length}', Icons.list_alt_rounded,
+                  AppColors.primaryGreen),
+              const SizedBox(width: 10),
+              _statCard('En ligne', '$online', Icons.public_rounded,
+                  AppColors.badgeOnline),
+              const SizedBox(width: 10),
+              _statCard('Expirées', '$expired', Icons.timer_off_rounded,
+                  Colors.red),
+            ],
+          ),
+          const SizedBox(height: 14),
+
+          // Filtre par catégorie
+          SizedBox(
+            height: 38,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: categories
+                  .map((c) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(c,
+                              style: TextStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: _categoryFilter == c
+                                      ? Colors.white
+                                      : AppColors.textSecondary)),
+                          selected: _categoryFilter == c,
+                          selectedColor: AppColors.primaryGreen,
+                          backgroundColor: Colors.white,
+                          onSelected: (_) =>
+                              setState(() => _categoryFilter = c),
+                        ),
+                      ))
+                  .toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          if (filtered.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 60),
+              child: Center(
+                  child: Text('Aucune annonce dans cette catégorie.',
+                      style: TextStyle(color: AppColors.textSecondary))),
+            )
+          else
+            ...filtered.map(_adminAdTile),
+        ],
+      ),
+    );
+  }
+
+  Widget _statCard(String label, String value, IconData icon, Color color) {
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: AppColors.divider),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: color, size: 22),
+            const SizedBox(height: 5),
+            Text(value,
+                style: TextStyle(
+                    fontSize: 18, fontWeight: FontWeight.w800, color: color)),
+            Text(label,
+                style: const TextStyle(
+                    fontSize: 11, color: AppColors.textSecondary)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _adminAdTile(AdModel ad) {
+    final Color stateColor;
+    final String stateLabel;
+    if (ad.isExpired) {
+      stateColor = Colors.red;
+      stateLabel = 'Expirée';
+    } else if (!ad.isPaid) {
+      stateColor = AppColors.badgeTopAd;
+      stateLabel = ad.paymentLabel;
+    } else if (!ad.isActive) {
+      stateColor = Colors.blueGrey;
+      stateLabel = ad.statusLabel;
+    } else {
+      stateColor = AppColors.badgeOnline;
+      stateLabel = 'En ligne';
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppColors.divider),
+      ),
+      child: ListTile(
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        onTap: () => Navigator.push(context,
+            MaterialPageRoute(builder: (_) => DetailScreen(ad: ad))),
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: SizedBox(
+              width: 54, height: 54, child: AdImage(ad.imageUrl)),
+        ),
+        title: Text(ad.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
+        subtitle: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${ad.category} • ${ad.sellerName}',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontSize: 11.5)),
+            const SizedBox(height: 3),
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: 7, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: stateColor.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(stateLabel,
+                      style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w800,
+                          color: stateColor)),
+                ),
+                const SizedBox(width: 6),
+                Text(
+                    ad.isExpired
+                        ? 'expirée'
+                        : '${ad.daysLeft}j restants',
+                    style: const TextStyle(
+                        fontSize: 10.5, color: AppColors.textLight)),
+              ],
+            ),
+          ],
+        ),
+        trailing: PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert_rounded,
+              color: AppColors.textSecondary),
+          onSelected: (v) => _adminAction(ad, v),
+          itemBuilder: (_) => [
+            if (ad.isActive)
+              const PopupMenuItem(
+                value: 'remove',
+                child: Row(children: [
+                  Icon(Icons.visibility_off_rounded,
+                      size: 18, color: Colors.orange),
+                  SizedBox(width: 8),
+                  Text('Retirer de la plateforme'),
+                ]),
+              )
+            else
+              const PopupMenuItem(
+                value: 'restore',
+                child: Row(children: [
+                  Icon(Icons.visibility_rounded,
+                      size: 18, color: AppColors.badgeOnline),
+                  SizedBox(width: 8),
+                  Text('Remettre en ligne'),
+                ]),
+              ),
+            const PopupMenuItem(
+              value: 'delete',
+              child: Row(children: [
+                Icon(Icons.delete_forever_rounded,
+                    size: 18, color: Colors.red),
+                SizedBox(width: 8),
+                Text('Supprimer définitivement'),
+              ]),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _adminAction(AdModel ad, String action) async {
+    String? err;
+    if (action == 'remove') {
+      err = await AdsService.instance.adminRemoveAd(ad.id);
+      _snack(err ?? 'Annonce retirée de la plateforme.', err == null);
+    } else if (action == 'restore') {
+      err = await AdsService.instance.updateStatus(ad.id, AdStatus.active);
+      _snack(err ?? 'Annonce remise en ligne.', err == null);
+    } else if (action == 'delete') {
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Supprimer définitivement ?'),
+          content: Text('L\'annonce « ${ad.title} » sera supprimée '
+              'définitivement. Cette action est irréversible.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Annuler')),
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Supprimer',
+                    style: TextStyle(color: Colors.red))),
+          ],
+        ),
+      );
+      if (ok != true) return;
+      err = await AdsService.instance.deleteAd(ad.id);
+      _snack(err ?? 'Annonce supprimée.', err == null);
+    }
+    if (err == null) _load();
+  }
+
+  void _snack(String msg, bool success) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: success ? AppColors.primaryGreen : Colors.red,
+    ));
+  }
+
+  // ─── Onglet 2 : paiements à valider ───────────────────────────────
+
+  Widget _paymentsTab() {
+    final pending = _pendingPayments;
+    return RefreshIndicator(
+      color: AppColors.primaryGreen,
+      onRefresh: _load,
+      child: pending.isEmpty
+          ? ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              children: const [
+                SizedBox(height: 120),
+                Icon(Icons.task_alt_rounded,
+                    size: 56, color: AppColors.badgeOnline),
+                SizedBox(height: 12),
+                Center(
+                    child: Text('Aucun paiement en attente de validation.',
+                        style: TextStyle(color: AppColors.textSecondary))),
+              ],
+            )
+          : ListView.builder(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(14),
+              itemCount: pending.length,
+              itemBuilder: (context, index) =>
+                  _PaymentCard(ad: pending[index], onDone: _load),
+            ),
+    );
+  }
+
+  Widget _errorView() => Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline_rounded,
+                size: 48, color: Colors.red),
+            const SizedBox(height: 12),
+            Text(_error!, textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            ElevatedButton(onPressed: _load, child: const Text('Réessayer')),
+          ],
+        ),
+      );
+}
+
+/// Carte d'un paiement en attente de validation.
+class _PaymentCard extends StatefulWidget {
+  final AdModel ad;
+  final VoidCallback onDone;
+  const _PaymentCard({required this.ad, required this.onDone});
+
+  @override
+  State<_PaymentCard> createState() => _PaymentCardState();
+}
+
+class _PaymentCardState extends State<_PaymentCard> {
+  Map<String, dynamic>? _info;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    AdsService.instance.fetchPaymentInfo(widget.ad.id).then((d) {
+      if (mounted) setState(() => _info = d);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ad = widget.ad;
+    final methodId = (_info?['payment_method'] as String?) ?? 'mpesa';
+    final method = PaymentMethod.byId(methodId);
+    final payer = (_info?['payment_payer_number'] as String?) ?? '—';
+    final ref = (_info?['payment_reference'] as String?) ?? '';
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.badgeTopAd, width: 1.2),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: SizedBox(
+                    width: 48, height: 48, child: AdImage(ad.imageUrl)),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(ad.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.w700)),
+                    Text('${ad.sellerName} • ${ad.priceDisplay}',
+                        style: const TextStyle(
+                            fontSize: 12, color: AppColors.textSecondary)),
+                  ],
+                ),
+              ),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(6),
+                child: Image.asset(method.asset,
+                    height: 30, width: 44, fit: BoxFit.contain),
+              ),
+            ],
+          ),
+          const Divider(height: 18),
+          _infoRow('Opérateur', method.name),
+          _infoRow('Numéro payeur', payer),
+          if (ref.isNotEmpty) _infoRow('Référence', ref),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _busy ? null : () => _decide(false),
+                  icon: const Icon(Icons.close_rounded, size: 18),
+                  label: const Text('Rejeter'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.red,
+                    side: const BorderSide(color: Colors.red),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: _busy ? null : () => _decide(true),
+                  icon: const Icon(Icons.check_rounded, size: 18),
+                  label: const Text('Valider'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.badgeOnline,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(10)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _infoRow(String label, String value) => Padding(
+        padding: const EdgeInsets.only(bottom: 4),
+        child: Row(
+          children: [
+            SizedBox(
+                width: 110,
+                child: Text(label,
+                    style: const TextStyle(
+                        fontSize: 12.5, color: AppColors.textSecondary))),
+            Expanded(
+                child: Text(value,
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w700))),
+          ],
+        ),
+      );
+
+  Future<void> _decide(bool approve) async {
+    setState(() => _busy = true);
+    final err = approve
+        ? await AdsService.instance.approvePayment(widget.ad.id)
+        : await AdsService.instance.rejectPayment(widget.ad.id);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(err ??
+          (approve
+              ? 'Paiement validé — annonce en ligne !'
+              : 'Paiement rejeté.')),
+      backgroundColor: err == null
+          ? (approve ? AppColors.primaryGreen : Colors.orange)
+          : Colors.red,
+    ));
+    if (err == null) widget.onDone();
+  }
+}
+
+/// Onglet Paramètres (prix, quota, numéros Mobile Money).
+class AdminSettingsTab extends StatefulWidget {
+  final VoidCallback onSaved;
+  const AdminSettingsTab({super.key, required this.onSaved});
+
+  @override
+  State<AdminSettingsTab> createState() => _AdminSettingsTabState();
+}
+
+class _AdminSettingsTabState extends State<AdminSettingsTab> {
+  final _priceFcCtrl = TextEditingController();
+  final _priceUsdCtrl = TextEditingController();
+  final _quotaCtrl = TextEditingController();
+  final _mpesaCtrl = TextEditingController();
+  final _orangeCtrl = TextEditingController();
+  final _airtelCtrl = TextEditingController();
+  bool _loading = true;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    final s = await SettingsService.instance.fetch(forceRefresh: true);
+    if (!mounted) return;
+    _priceFcCtrl.text = s.adPriceFc.toInt().toString();
+    _priceUsdCtrl.text = s.adPriceUsd % 1 == 0
+        ? s.adPriceUsd.toInt().toString()
+        : s.adPriceUsd.toString();
+    _quotaCtrl.text = s.freeAdsPerMonth.toString();
+    _mpesaCtrl.text = s.mpesaNumber;
+    _orangeCtrl.text = s.orangeNumber;
+    _airtelCtrl.text = s.airtelNumber;
+    setState(() => _loading = false);
+  }
+
+  @override
+  void dispose() {
+    _priceFcCtrl.dispose();
+    _priceUsdCtrl.dispose();
+    _quotaCtrl.dispose();
+    _mpesaCtrl.dispose();
+    _orangeCtrl.dispose();
+    _airtelCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() => _busy = true);
+    final settings = AppSettings(
+      adPriceFc: double.tryParse(_priceFcCtrl.text.trim()) ?? 5000,
+      adPriceUsd: double.tryParse(_priceUsdCtrl.text.trim()) ?? 2,
+      freeAdsPerMonth: int.tryParse(_quotaCtrl.text.trim()) ?? 2,
+      mpesaNumber: _mpesaCtrl.text.trim(),
+      orangeNumber: _orangeCtrl.text.trim(),
+      airtelNumber: _airtelCtrl.text.trim(),
+    );
+    final err = await SettingsService.instance.save(settings);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(err ?? 'Paramètres enregistrés !'),
+      backgroundColor: err == null ? AppColors.primaryGreen : Colors.red,
+    ));
+    if (err == null) widget.onSaved();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Tarification des annonces',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                  child: _field(_priceFcCtrl, 'Prix (FC)',
+                      Icons.money_rounded, TextInputType.number)),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: _field(_priceUsdCtrl, 'Prix (\$)',
+                      Icons.attach_money_rounded, TextInputType.number)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          _field(_quotaCtrl, 'Annonces gratuites par mois / utilisateur',
+              Icons.card_giftcard_rounded, TextInputType.number),
+          const SizedBox(height: 24),
+          const Text('Numéros de paiement Mobile Money',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 10),
+          _moneyField(_mpesaCtrl, 'Numéro M-Pesa', 'assets/images/mpesa.png'),
+          const SizedBox(height: 12),
+          _moneyField(_orangeCtrl, 'Numéro Orange Money',
+              'assets/images/orange_money.png'),
+          const SizedBox(height: 12),
+          _moneyField(_airtelCtrl, 'Numéro Airtel Money',
+              'assets/images/airtel_money.png'),
+          const SizedBox(height: 26),
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: _busy ? null : _save,
+              icon: _busy
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: Colors.white))
+                  : const Icon(Icons.save_rounded, size: 20),
+              label: Text(_busy ? 'Enregistrement...' : 'Enregistrer',
+                  style: const TextStyle(
+                      fontSize: 15, fontWeight: FontWeight.w800)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+    );
+  }
+
+  Widget _field(TextEditingController c, String label, IconData icon,
+          TextInputType type) =>
+      TextField(
+        controller: c,
+        keyboardType: type,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, size: 20),
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.inputBorder),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.inputBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide:
+                const BorderSide(color: AppColors.primaryGreen, width: 1.6),
+          ),
+        ),
+      );
+
+  Widget _moneyField(TextEditingController c, String label, String asset) =>
+      TextField(
+        controller: c,
+        keyboardType: TextInputType.phone,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Padding(
+            padding: const EdgeInsets.all(10),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: Image.asset(asset, width: 32, fit: BoxFit.contain),
+            ),
+          ),
+          filled: true,
+          fillColor: Colors.white,
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.inputBorder),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide: const BorderSide(color: AppColors.inputBorder),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(12),
+            borderSide:
+                const BorderSide(color: AppColors.primaryGreen, width: 1.6),
+          ),
+        ),
+      );
+}

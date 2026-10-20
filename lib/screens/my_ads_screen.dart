@@ -5,6 +5,7 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
 import 'post_ad_screen.dart';
+import 'payment_screen.dart';
 
 /// Écran "Mes annonces" : liste des annonces de l'utilisateur
 /// avec gestion du statut (vendu / occupé / indisponible),
@@ -285,6 +286,26 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                                   color: AppColors.textLight)),
                         ),
                       ]),
+                      const SizedBox(height: 5),
+                      // ── Expiration / paiement ──
+                      Row(children: [
+                        if (ad.isExpired)
+                          _miniBadge('Expirée', Colors.red,
+                              Icons.timer_off_rounded)
+                        else
+                          _miniBadge('${ad.daysLeft}j restants',
+                              AppColors.textSecondary,
+                              Icons.schedule_rounded),
+                        if (!ad.isPaid) ...[
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: _miniBadge(
+                                ad.paymentLabel,
+                                AppColors.badgeTopAd,
+                                Icons.payments_outlined),
+                          ),
+                        ],
+                      ]),
                     ],
                   ),
                 ),
@@ -294,8 +315,15 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
           const Divider(height: 1, color: AppColors.divider),
           Row(
             children: [
-              _actionBtn(Icons.swap_horiz_rounded, 'Statut',
-                  AppColors.primaryGreen, () => _changeStatus(ad)),
+              if (ad.isExpired)
+                _actionBtn(Icons.autorenew_rounded, 'Renouveler',
+                    AppColors.badgeOnline, () => _renew(ad))
+              else if (ad.paymentStatus == AdPayment.pending)
+                _actionBtn(Icons.payments_rounded, 'Payer',
+                    AppColors.accentOrange, () => _pay(ad))
+              else
+                _actionBtn(Icons.swap_horiz_rounded, 'Statut',
+                    AppColors.primaryGreen, () => _changeStatus(ad)),
               _vDivider(),
               _actionBtn(Icons.edit_outlined, 'Modifier',
                   AppColors.textSecondary, () => _edit(ad)),
@@ -307,6 +335,76 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
         ],
       ),
     );
+  }
+
+  Widget _miniBadge(String text, Color color, IconData icon) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 11, color: color),
+            const SizedBox(width: 4),
+            Flexible(
+              child: Text(text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 10,
+                      fontWeight: FontWeight.w700,
+                      color: color)),
+            ),
+          ],
+        ),
+      );
+
+  /// Renouvelle une annonce expirée pour 30 jours.
+  Future<void> _renew(AdModel ad) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(children: [
+          Icon(Icons.autorenew_rounded, color: AppColors.badgeOnline),
+          SizedBox(width: 10),
+          Expanded(child: Text('Renouveler l\'annonce ?')),
+        ]),
+        content: Text('« ${ad.title} » sera renouvelée pour '
+            '$kAdValidityDays jours et réapparaîtra en ligne.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuler')),
+          ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.badgeOnline,
+                  foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Renouveler')),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final err = await AdsService.instance.renewAd(ad.id);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(err ?? 'Annonce renouvelée pour $kAdValidityDays jours !'),
+      backgroundColor: err == null ? AppColors.primaryGreen : Colors.red,
+    ));
+    if (err == null) _load();
+  }
+
+  /// Ouvre l'écran de paiement pour une annonce en attente.
+  Future<void> _pay(AdModel ad) async {
+    final done = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+          builder: (_) => PaymentScreen(adId: ad.id, adTitle: ad.title)),
+    );
+    if (done == true) _load();
   }
 
   Widget _vDivider() =>

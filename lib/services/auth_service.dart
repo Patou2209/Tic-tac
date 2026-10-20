@@ -92,7 +92,33 @@ class AuthService {
     return '+243$p';
   }
 
-  Future<void> signOut() => _auth.signOut();
+  Future<void> signOut() {
+    clearAdminCache();
+    return _auth.signOut();
+  }
+
+  bool? _isAdminCache;
+
+  /// Vérifie si l'utilisateur connecté est administrateur
+  /// (champ role == 'admin' dans son profil Firestore).
+  Future<bool> isAdmin() async {
+    final user = _auth.currentUser;
+    if (user == null) return false;
+    if (_isAdminCache != null) return _isAdminCache!;
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
+      _isAdminCache = (doc.data()?['role'] as String?) == 'admin';
+      return _isAdminCache!;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Réinitialise le cache admin (à appeler à la déconnexion).
+  void clearAdminCache() => _isAdminCache = null;
 
   /// Récupère le profil Firestore de l'utilisateur connecté.
   Future<Map<String, dynamic>?> fetchProfile() async {

@@ -21,6 +21,37 @@ class AdStatus {
   }
 }
 
+/// Statuts de paiement d'une annonce
+class AdPayment {
+  /// Publiée gratuitement (dans le quota mensuel)
+  static const String free = 'free';
+
+  /// En attente de paiement par l'utilisateur
+  static const String pending = 'pending';
+
+  /// Paiement déclaré, en attente de validation par l'admin
+  static const String reviewing = 'reviewing';
+
+  /// Paiement validé par l'admin
+  static const String approved = 'approved';
+
+  static String label(String s) {
+    switch (s) {
+      case pending:
+        return 'En attente de paiement';
+      case reviewing:
+        return 'Paiement en validation';
+      case approved:
+        return 'Paiement validé';
+      default:
+        return 'Gratuite';
+    }
+  }
+}
+
+/// Durée de validité d'une annonce
+const int kAdValidityDays = 30;
+
 class AdModel {
   final String id;
   final String title;
@@ -43,6 +74,8 @@ class AdModel {
   final String userId;
   final String status;
   final String currency; // 'FC' ou 'USD'
+  final DateTime expiresAt;
+  final String paymentStatus; // free | pending | reviewing | approved
 
   AdModel({
     required this.id,
@@ -66,10 +99,33 @@ class AdModel {
     this.userId = '',
     this.status = AdStatus.active,
     this.currency = 'FC',
-  }) : createdAt = createdAt ?? DateTime.now();
+    DateTime? expiresAt,
+    this.paymentStatus = AdPayment.free,
+  })  : createdAt = createdAt ?? DateTime.now(),
+        expiresAt = expiresAt ??
+            (createdAt ?? DateTime.now())
+                .add(const Duration(days: kAdValidityDays));
 
   bool get isActive => status == AdStatus.active;
   String get statusLabel => AdStatus.label(status);
+
+  /// Annonce expirée (plus de 30 jours)
+  bool get isExpired => DateTime.now().isAfter(expiresAt);
+
+  /// Paiement OK (gratuite ou validée par l'admin)
+  bool get isPaid =>
+      paymentStatus == AdPayment.free || paymentStatus == AdPayment.approved;
+
+  /// Visible en ligne pour le public
+  bool get isOnline => isActive && !isExpired && isPaid;
+
+  /// Jours restants avant expiration (0 si expirée)
+  int get daysLeft {
+    final d = expiresAt.difference(DateTime.now()).inDays;
+    return d < 0 ? 0 : d;
+  }
+
+  String get paymentLabel => AdPayment.label(paymentStatus);
 
   String get priceDisplay {
     if (isFree) return 'Gratuit';

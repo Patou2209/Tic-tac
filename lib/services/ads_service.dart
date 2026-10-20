@@ -13,6 +13,9 @@ class AdsService {
 
   List<AdModel>? _cache;
 
+  /// ID de la dernière annonce publiée (utilisé pour le flux de paiement).
+  String? lastPublishedAdId;
+
   /// Charge toutes les annonces (avec cache mémoire).
   Future<List<AdModel>> fetchAll({bool forceRefresh = false}) async {
     if (_cache != null && !forceRefresh) return _cache!;
@@ -32,10 +35,119 @@ class AdsService {
     }
   }
 
-  /// Annonces publiques : uniquement les annonces actives
+  /// Annonces publiques : actives, non expirées et payées (ou gratuites)
   Future<List<AdModel>> fetchActive({bool forceRefresh = false}) async {
     final all = await fetchAll(forceRefresh: forceRefresh);
-    return all.where((a) => a.isActive).toList();
+    return all.where((a) => a.isOnline).toList();
+  }
+
+  /// Nombre d'annonces publiées par l'utilisateur ce mois-ci
+  /// (pour le quota d'annonces gratuites).
+  Future<int> countThisMonth(String userId) async {
+    try {
+      final snap = await _db
+          .collection('ads')
+          .where('user_id', isEqualTo: userId)
+          .get();
+      final now = DateTime.now();
+      final firstOfMonth = DateTime(now.year, now.month, 1);
+      int count = 0;
+      for (final d in snap.docs) {
+        final ts = d.data()['created_at'];
+        if (ts is Timestamp && ts.toDate().isAfter(firstOfMonth)) count++;
+      }
+      return count;
+    } catch (e) {
+      if (kDebugMode) debugPrint('countThisMonth error: $e');
+      return 0;
+    }
+  }
+
+  /// Renouvelle une annonce expirée pour 30 jours supplémentaires.
+  /// [needsPayment] : si true, l'annonce repasse en attente de paiement.
+  Future<String?> renewAd(String adId, {bool needsPayment = false}) async {
+    try {
+      await _db.collection('ads').doc(adId).update({
+        'expires_at': Timestamp.fromDate(
+            DateTime.now().add(const Duration(days: kAdValidityDays))),
+        'status': AdStatus.active,
+        if (needsPayment) 'payment_status': AdPayment.pending,
+      });
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('renewAd error: $e');
+      return 'Impossible de renouveler l\'annonce. Réessayez.';
+    }
+  }
+
+  /// Déclare un paiement : l'utilisateur indique l'opérateur et le numéro
+  /// utilisé. L'annonce passe en validation (reviewing).
+  Future<String?> declarePayment({
+    required String adId,
+    required String method, // mpesa | orange | airtel
+    required String payerNumber,
+    String reference = '',
+  }) async {
+    try {
+      await _db.collection('ads').doc(adId).update({
+        'payment_status': AdPayment.reviewing,
+        'payment_method': method,
+        'payment_payer_number': payerNumber,
+        'payment_reference': reference,
+        'payment_declared_at': FieldValue.serverTimestamp(),
+      });
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('declarePayment error: $e');
+      return 'Impossible d\'envoyer la déclaration de paiement.';
+    }
+  }
+
+  // ─── Méthodes ADMIN ───────────────────────────────────────
+
+  /// (Admin) Valide le paiement d'une annonce → elle passe en ligne.
+  Future<String?> approvePayment(String adId) async {
+    try {
+      await _db.collection('ads').doc(adId).update({
+        'payment_status': AdPayment.approved,
+        'payment_approved_at': FieldValue.serverTimestamp(),
+      });
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('approvePayment error: $e');
+      return 'Impossible de valider le paiement.';
+    }
+  }
+
+  /// (Admin) Rejette un paiement déclaré → retour en attente de paiement.
+  Future<String?> rejectPayment(String adId) async {
+    try {
+      await _db.collection('ads').doc(adId).update({
+        'payment_status': AdPayment.pending,
+      });
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('rejectPayment error: $e');
+      return 'Impossible de rejeter le paiement.';
+    }
+  }
+
+  /// (Admin) Retire une annonce de la plateforme (statut indisponible).
+  Future<String?> adminRemoveAd(String adId) =>
+      updateStatus(adId, AdStatus.unavailable);
+
+  /// (Admin) Données brutes de paiement d'une annonce.
+  Future<Map<String, dynamic>?> fetchPaymentInfo(String adId) async {
+    try {
+      final doc = await _db.collection('ads').doc(adId).get();
+      return doc.data();
+    } catch (_) {
+      return null;
+    }
   }
 
   /// Annonces d'un utilisateur (tous statuts confondus)
@@ -203,6 +315,11 @@ class AdsService {
         userId: (data['user_id'] as String?) ?? '',
         status: (data['status'] as String?) ?? AdStatus.active,
         currency: (data['currency'] as String?) ?? 'FC',
+        expiresAt: data['expires_at'] is Timestamp
+            ? (data['expires_at'] as Timestamp).toDate()
+            : created.add(const Duration(days: kAdValidityDays)),
+        paymentStatus:
+            (data['payment_status'] as String?) ?? AdPayment.free,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('AdsService parse error for $id: $e');
@@ -234,9 +351,10 @@ class AdsService {
     required String userId,
     List<String> photos = const [],
     String currency = 'FC',
+    String paymentStatus = AdPayment.free,
   }) async {
     try {
-      await _db.collection('ads').add({
+      final ref = await _db.collection('ads').add({
         'title': title.trim(),
         'description': description.trim(),
         'price': price,
@@ -255,8 +373,12 @@ class AdsService {
         'is_available_online': false,
         'status': AdStatus.active,
         'currency': currency,
+        'payment_status': paymentStatus,
+        'expires_at': Timestamp.fromDate(
+            DateTime.now().add(const Duration(days: kAdValidityDays))),
         'created_at': FieldValue.serverTimestamp(),
       });
+      lastPublishedAdId = ref.id;
       // Invalider le cache pour que la nouvelle annonce apparaisse
       _cache = null;
       return null;

@@ -5,6 +5,7 @@ import '../theme/app_theme.dart';
 import 'edit_profile_screen.dart';
 import 'my_ads_screen.dart';
 import 'favorites_screen.dart';
+import 'admin_dashboard_screen.dart';
 
 /// Écran "Mon Compte" — affiché après connexion.
 class AccountScreen extends StatefulWidget {
@@ -159,6 +160,38 @@ class _AccountScreenState extends State<AccountScreen> {
                   const SizedBox(height: 20),
 
                   // ── Menu ─────────────────────────────────────
+                  if (role == 'admin')
+                    Container(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      decoration: BoxDecoration(
+                        gradient: const LinearGradient(colors: [
+                          AppColors.primaryGreen,
+                          AppColors.lightGreen
+                        ]),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: ListTile(
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) =>
+                                    const AdminDashboardScreen())),
+                        leading: const Icon(
+                            Icons.admin_panel_settings_rounded,
+                            color: Colors.white),
+                        title: const Text('Administration',
+                            style: TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15)),
+                        subtitle: const Text(
+                            'Annonces, paiements, paramètres',
+                            style: TextStyle(
+                                color: Colors.white70, fontSize: 11.5)),
+                        trailing: const Icon(Icons.chevron_right_rounded,
+                            color: Colors.white),
+                      ),
+                    ),
                   _MenuTile(
                       icon: Icons.edit_outlined,
                       label: 'Modifier le profil',
