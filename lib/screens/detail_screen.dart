@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
+import '../services/auth_service.dart';
 import '../services/favorites_service.dart';
 import '../widgets/ad_image.dart';
 
@@ -83,6 +84,20 @@ class _DetailScreenState extends State<DetailScreen> {
   int _currentPhoto = 0;
 
   bool get _isFav => FavoritesService.instance.isFavorite(widget.ad.id);
+
+  /// Ajoute/retire des favoris (indisponible pour les administrateurs).
+  void _toggleFavorite() {
+    if (AuthService.instance.isAdminSync) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Un compte administrateur n\'a pas de favoris.'),
+          backgroundColor: AppColors.accentOrange,
+        ),
+      );
+      return;
+    }
+    FavoritesService.instance.toggle(widget.ad.id);
+  }
 
   @override
   void initState() {
@@ -213,7 +228,7 @@ class _DetailScreenState extends State<DetailScreen> {
           child: _CircleAction(
             icon: _isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             iconColor: _isFav ? Colors.red : Colors.white,
-            onTap: () => FavoritesService.instance.toggle(widget.ad.id),
+            onTap: _toggleFavorite,
           ),
         ),
         Padding(
@@ -1151,7 +1166,7 @@ class _DetailScreenState extends State<DetailScreen> {
                 : Icons.favorite_border_rounded,
             iconColor: _isFav ? Colors.red : AppColors.textSecondary,
             label: 'Favoris',
-            onTap: () => FavoritesService.instance.toggle(widget.ad.id),
+            onTap: _toggleFavorite,
           ),
           const SizedBox(width: 8),
           _BottomAction(

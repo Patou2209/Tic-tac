@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
+import '../services/admin_service.dart';
+import '../services/auth_service.dart';
+import '../services/notifications_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
+import 'admin_notifications_screen.dart';
 import 'detail_screen.dart';
 
 /// Dashboard administrateur :
@@ -24,18 +28,30 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   bool _loading = true;
   String? _error;
   String _categoryFilter = 'Toutes';
+  String _statusFilter = 'all'; // all | online | expired
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+  int _usersCount = 0;
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 3, vsync: this);
+    _tabs = TabController(length: 4, vsync: this);
+    NotificationsService.instance.addListener(_onNotif);
+    NotificationsService.instance.startWatching();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
   void dispose() {
+    NotificationsService.instance.removeListener(_onNotif);
+    _searchCtrl.dispose();
     _tabs.dispose();
     super.dispose();
+  }
+
+  void _onNotif() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -44,10 +60,14 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       _error = null;
     });
     try {
-      final ads = await AdsService.instance.fetchAll(forceRefresh: true);
+      final results = await Future.wait([
+        AdsService.instance.fetchAll(forceRefresh: true),
+        AdminService.instance.usersCount(),
+      ]);
       if (!mounted) return;
       setState(() {
-        _ads = ads;
+        _ads = results[0] as List<AdModel>;
+        _usersCount = results[1] as int;
         _loading = false;
       });
     } catch (e) {
@@ -72,6 +92,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         title: const Text('Administration',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         actions: [
+          _bellButton(),
           IconButton(
             tooltip: 'Actualiser',
             onPressed: _load,
@@ -111,6 +132,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ],
               ),
             ),
+            const Tab(text: 'Admins'),
             const Tab(text: 'Paramètres'),
           ],
         ),
@@ -125,9 +147,59 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     children: [
                       _adsTab(),
                       _paymentsTab(),
+                      const AdminManagementTab(),
                       AdminSettingsTab(onSaved: _load),
                     ],
                   ),
+      ),
+    );
+  }
+
+  // ─── Cloche de notifications ───────────────────────────────
+
+  Widget _bellButton() {
+    final unread = NotificationsService.instance.unreadCount;
+    return IconButton(
+      tooltip: 'Notifications',
+      onPressed: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+              builder: (_) => const AdminNotificationsScreen()),
+        );
+        if (mounted) _load();
+      },
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(Icons.notifications_outlined, size: 25),
+          if (unread > 0)
+            Positioned(
+              top: -4,
+              right: -5,
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                      color: AppColors.primaryGreen, width: 1.2),
+                ),
+                constraints:
+                    const BoxConstraints(minWidth: 16, minHeight: 15),
+                child: Text(
+                  unread > 99 ? '99+' : '$unread',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 9.5,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2),
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -136,9 +208,29 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   Widget _adsTab() {
     final categories = <String>{'Toutes', ..._ads.map((a) => a.category)};
-    final filtered = _categoryFilter == 'Toutes'
-        ? _ads
-        : _ads.where((a) => a.category == _categoryFilter).toList();
+
+    // Filtre statut (via KPI cliquables)
+    Iterable<AdModel> base = _ads;
+    if (_statusFilter == 'online') {
+      base = base.where((a) => a.isOnline);
+    } else if (_statusFilter == 'expired') {
+      base = base.where((a) => a.isExpired);
+    }
+    // Filtre catégorie
+    if (_categoryFilter != 'Toutes') {
+      base = base.where((a) => a.category == _categoryFilter);
+    }
+    // Recherche générale
+    final q = _query.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      base = base.where((a) =>
+          a.title.toLowerCase().contains(q) ||
+          a.description.toLowerCase().contains(q) ||
+          a.category.toLowerCase().contains(q) ||
+          a.sellerName.toLowerCase().contains(q) ||
+          a.location.toLowerCase().contains(q));
+    }
+    final filtered = base.toList();
 
     final online = _ads.where((a) => a.isOnline).length;
     final expired = _ads.where((a) => a.isExpired).length;
@@ -150,20 +242,72 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         physics: const AlwaysScrollableScrollPhysics(),
         padding: const EdgeInsets.all(14),
         children: [
-          // Statistiques
+          // Statistiques — cliquables comme filtres
           Row(
             children: [
               _statCard('Total', '${_ads.length}', Icons.list_alt_rounded,
-                  AppColors.primaryGreen),
+                  AppColors.primaryGreen,
+                  selected: _statusFilter == 'all',
+                  onTap: () => setState(() => _statusFilter = 'all')),
               const SizedBox(width: 10),
               _statCard('En ligne', '$online', Icons.public_rounded,
-                  AppColors.badgeOnline),
+                  AppColors.badgeOnline,
+                  selected: _statusFilter == 'online',
+                  onTap: () => setState(() => _statusFilter =
+                      _statusFilter == 'online' ? 'all' : 'online')),
               const SizedBox(width: 10),
               _statCard('Expirées', '$expired', Icons.timer_off_rounded,
-                  Colors.red),
+                  Colors.red,
+                  selected: _statusFilter == 'expired',
+                  onTap: () => setState(() => _statusFilter =
+                      _statusFilter == 'expired' ? 'all' : 'expired')),
+              const SizedBox(width: 10),
+              _statCard('Users', '$_usersCount', Icons.group_rounded,
+                  Colors.indigo),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
+
+          // Barre de recherche générale
+          TextField(
+            controller: _searchCtrl,
+            onChanged: (v) => setState(() => _query = v),
+            textInputAction: TextInputAction.search,
+            decoration: InputDecoration(
+              hintText: 'Rechercher (titre, vendeur, catégorie, ville...)',
+              hintStyle: const TextStyle(
+                  fontSize: 13, color: AppColors.textLight),
+              prefixIcon: const Icon(Icons.search_rounded, size: 21),
+              suffixIcon: _query.isNotEmpty
+                  ? IconButton(
+                      icon: const Icon(Icons.close_rounded, size: 19),
+                      onPressed: () {
+                        _searchCtrl.clear();
+                        setState(() => _query = '');
+                      },
+                    )
+                  : null,
+              isDense: true,
+              filled: true,
+              fillColor: Colors.white,
+              contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 12, vertical: 11),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.inputBorder),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(color: AppColors.inputBorder),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: const BorderSide(
+                    color: AppColors.primaryGreen, width: 1.6),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
 
           // Filtre par catégorie
           SizedBox(
@@ -194,11 +338,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           const SizedBox(height: 12),
 
           if (filtered.isEmpty)
-            const Padding(
-              padding: EdgeInsets.only(top: 60),
+            Padding(
+              padding: const EdgeInsets.only(top: 60),
               child: Center(
-                  child: Text('Aucune annonce dans cette catégorie.',
-                      style: TextStyle(color: AppColors.textSecondary))),
+                  child: Text(
+                      _query.isNotEmpty
+                          ? 'Aucune annonce ne correspond à « $_query ».'
+                          : 'Aucune annonce pour ce filtre.',
+                      style: const TextStyle(
+                          color: AppColors.textSecondary))),
             )
           else
             ...filtered.map(_adminAdTile),
@@ -207,26 +355,37 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     );
   }
 
-  Widget _statCard(String label, String value, IconData icon, Color color) {
+  Widget _statCard(String label, String value, IconData icon, Color color,
+      {bool selected = false, VoidCallback? onTap}) {
     return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(color: AppColors.divider),
-        ),
-        child: Column(
-          children: [
-            Icon(icon, color: color, size: 22),
-            const SizedBox(height: 5),
-            Text(value,
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w800, color: color)),
-            Text(label,
-                style: const TextStyle(
-                    fontSize: 11, color: AppColors.textSecondary)),
-          ],
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: selected && onTap != null
+                ? color.withValues(alpha: 0.1)
+                : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+                color: selected && onTap != null ? color : AppColors.divider,
+                width: selected && onTap != null ? 1.6 : 1),
+          ),
+          child: Column(
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(height: 5),
+              Text(value,
+                  style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: color)),
+              Text(label,
+                  style: const TextStyle(
+                      fontSize: 11, color: AppColors.textSecondary)),
+            ],
+          ),
         ),
       ),
     );
@@ -771,6 +930,458 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
             borderSide:
                 const BorderSide(color: AppColors.primaryGreen, width: 1.6),
           ),
+        ),
+      );
+}
+
+/// Onglet de gestion des administrateurs.
+/// L'admin principal (initial_admin == true) ne peut pas être supprimé.
+class AdminManagementTab extends StatefulWidget {
+  const AdminManagementTab({super.key});
+
+  @override
+  State<AdminManagementTab> createState() => _AdminManagementTabState();
+}
+
+class _AdminManagementTabState extends State<AdminManagementTab> {
+  List<Map<String, dynamic>> _admins = [];
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _load());
+  }
+
+  Future<void> _load() async {
+    setState(() => _loading = true);
+    final admins = await AdminService.instance.fetchAdmins();
+    if (!mounted) return;
+    setState(() {
+      _admins = admins;
+      _loading = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    return RefreshIndicator(
+      color: AppColors.primaryGreen,
+      onRefresh: _load,
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.all(14),
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Text('Administrateurs',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
+              ElevatedButton.icon(
+                onPressed: _openCreateSheet,
+                icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                label: const Text('Ajouter'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGreen,
+                  foregroundColor: Colors.white,
+                  visualDensity: VisualDensity.compact,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Un administrateur peut gérer les annonces, valider les '
+            'paiements et modifier les paramètres. Il ne peut ni publier '
+            'd\'annonces, ni avoir de favoris.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 14),
+          if (_admins.isEmpty)
+            const Padding(
+              padding: EdgeInsets.only(top: 50),
+              child: Center(
+                  child: Text('Aucun administrateur trouvé.',
+                      style: TextStyle(color: AppColors.textSecondary))),
+            )
+          else
+            ..._admins.map(_adminTile),
+        ],
+      ),
+    );
+  }
+
+  Widget _adminTile(Map<String, dynamic> a) {
+    final isInitial = a['initial_admin'] == true;
+    final name = (a['name'] as String?) ?? 'Admin';
+    final email = (a['email'] as String?) ?? '';
+    final phone = (a['phone'] as String?) ?? '';
+    final isMe = a['uid'] == AuthService.instance.currentUser?.uid;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+            color: isInitial
+                ? AppColors.accentOrange.withValues(alpha: 0.5)
+                : AppColors.divider),
+      ),
+      child: ListTile(
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        leading: CircleAvatar(
+          backgroundColor: (isInitial
+                  ? AppColors.accentOrange
+                  : AppColors.primaryGreen)
+              .withValues(alpha: 0.12),
+          child: Icon(
+              isInitial
+                  ? Icons.shield_rounded
+                  : Icons.admin_panel_settings_rounded,
+              size: 20,
+              color: isInitial
+                  ? AppColors.accentOrange
+                  : AppColors.primaryGreen),
+        ),
+        title: Row(
+          children: [
+            Flexible(
+              child: Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700)),
+            ),
+            if (isInitial) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppColors.accentOrange,
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: const Text('PRINCIPAL',
+                    style: TextStyle(
+                        fontSize: 8.5,
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800)),
+              ),
+            ],
+            if (isMe) ...[
+              const SizedBox(width: 6),
+              const Text('(vous)',
+                  style: TextStyle(
+                      fontSize: 11, color: AppColors.textSecondary)),
+            ],
+          ],
+        ),
+        subtitle: Text('$email${phone.isNotEmpty ? '\n$phone' : ''}',
+            style: const TextStyle(fontSize: 11.5)),
+        isThreeLine: phone.isNotEmpty,
+        trailing: PopupMenuButton<String>(
+          icon: const Icon(Icons.more_vert_rounded,
+              color: AppColors.textSecondary),
+          onSelected: (v) => v == 'edit' ? _openEditSheet(a) : _confirmDelete(a),
+          itemBuilder: (_) => [
+            const PopupMenuItem(
+              value: 'edit',
+              child: Row(children: [
+                Icon(Icons.edit_rounded,
+                    size: 18, color: AppColors.primaryGreen),
+                SizedBox(width: 8),
+                Text('Modifier'),
+              ]),
+            ),
+            if (!isInitial)
+              const PopupMenuItem(
+                value: 'delete',
+                child: Row(children: [
+                  Icon(Icons.person_remove_rounded,
+                      size: 18, color: Colors.red),
+                  SizedBox(width: 8),
+                  Text('Supprimer'),
+                ]),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ── Création ──────────────────────────────────────────────
+
+  void _openCreateSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AdminFormSheet(onDone: _load),
+    );
+  }
+
+  // ── Modification ──────────────────────────────────────────
+
+  void _openEditSheet(Map<String, dynamic> a) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _AdminFormSheet(existing: a, onDone: _load),
+    );
+  }
+
+  // ── Suppression ───────────────────────────────────────────
+
+  Future<void> _confirmDelete(Map<String, dynamic> a) async {
+    if (a['initial_admin'] == true) {
+      _snack('L\'administrateur principal ne peut pas être supprimé.', false);
+      return;
+    }
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape:
+            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Supprimer cet administrateur ?'),
+        content: Text('« ${a['name'] ?? a['email']} » perdra ses droits '
+            'd\'administration. Son compte redeviendra un compte '
+            'utilisateur normal.'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Annuler')),
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Supprimer',
+                  style: TextStyle(color: Colors.red))),
+        ],
+      ),
+    );
+    if (ok != true) return;
+    final err = await AdminService.instance.deleteAdmin(a['uid'] as String);
+    _snack(err ?? 'Administrateur supprimé.', err == null);
+    if (err == null) _load();
+  }
+
+  void _snack(String msg, bool success) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(msg),
+      backgroundColor: success ? AppColors.primaryGreen : Colors.red,
+    ));
+  }
+}
+
+/// Bottom sheet de création / modification d'un administrateur.
+class _AdminFormSheet extends StatefulWidget {
+  final Map<String, dynamic>? existing;
+  final VoidCallback onDone;
+  const _AdminFormSheet({this.existing, required this.onDone});
+
+  @override
+  State<_AdminFormSheet> createState() => _AdminFormSheetState();
+}
+
+class _AdminFormSheetState extends State<_AdminFormSheet> {
+  final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  bool _busy = false;
+  bool _obscure = true;
+
+  bool get _isEdit => widget.existing != null;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_isEdit) {
+      _nameCtrl.text = (widget.existing!['name'] as String?) ?? '';
+      _emailCtrl.text = (widget.existing!['email'] as String?) ?? '';
+      _phoneCtrl.text = (widget.existing!['phone'] as String?) ?? '';
+    }
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _emailCtrl.dispose();
+    _phoneCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final name = _nameCtrl.text.trim();
+    final email = _emailCtrl.text.trim();
+    final pass = _passCtrl.text;
+    if (name.isEmpty) {
+      _err('Entrez le nom de l\'administrateur.');
+      return;
+    }
+    if (!_isEdit && (email.isEmpty || !email.contains('@'))) {
+      _err('Entrez un email valide.');
+      return;
+    }
+    if (!_isEdit && pass.length < 6) {
+      _err('Mot de passe : 6 caractères minimum.');
+      return;
+    }
+    setState(() => _busy = true);
+    final String? error;
+    if (_isEdit) {
+      error = await AdminService.instance.updateAdmin(
+        widget.existing!['uid'] as String,
+        name: name,
+        phone: _phoneCtrl.text,
+      );
+    } else {
+      error = await AdminService.instance.createAdmin(
+        name: name,
+        email: email,
+        phone: _phoneCtrl.text,
+        password: pass,
+      );
+    }
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (error != null) {
+      _err(error);
+      return;
+    }
+    Navigator.pop(context);
+    widget.onDone();
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: Text(_isEdit
+          ? 'Administrateur modifié.'
+          : 'Administrateur créé avec succès !'),
+      backgroundColor: AppColors.primaryGreen,
+    ));
+  }
+
+  void _err(String msg) {
+    ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(msg), backgroundColor: Colors.red));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottom = MediaQuery.of(context).viewInsets.bottom;
+    return Container(
+      padding: EdgeInsets.fromLTRB(20, 16, 20, 20 + bottom),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 42,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+                _isEdit
+                    ? 'Modifier l\'administrateur'
+                    : 'Nouvel administrateur',
+                style: const TextStyle(
+                    fontSize: 17, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 4),
+            Text(
+                _isEdit
+                    ? 'Modifiez le nom ou le téléphone.'
+                    : 'Un compte avec tous les droits d\'administration '
+                        'sera créé.',
+                style: const TextStyle(
+                    fontSize: 12.5, color: AppColors.textSecondary)),
+            const SizedBox(height: 16),
+            _input(_nameCtrl, 'Nom complet', Icons.person_outline_rounded),
+            const SizedBox(height: 12),
+            if (!_isEdit) ...[
+              _input(_emailCtrl, 'Email', Icons.email_outlined,
+                  type: TextInputType.emailAddress),
+              const SizedBox(height: 12),
+            ],
+            _input(_phoneCtrl, 'Téléphone (optionnel)',
+                Icons.phone_outlined,
+                type: TextInputType.phone),
+            if (!_isEdit) ...[
+              const SizedBox(height: 12),
+              TextField(
+                controller: _passCtrl,
+                obscureText: _obscure,
+                decoration: InputDecoration(
+                  labelText: 'Mot de passe (6 caractères min)',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                        _obscure
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                        size: 20),
+                    onPressed: () => setState(() => _obscure = !_obscure),
+                  ),
+                  border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+              ),
+            ],
+            const SizedBox(height: 18),
+            SizedBox(
+              width: double.infinity,
+              height: 50,
+              child: ElevatedButton(
+                onPressed: _busy ? null : _submit,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGreen,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12)),
+                ),
+                child: _busy
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white))
+                    : Text(_isEdit ? 'Enregistrer' : 'Créer l\'administrateur',
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _input(TextEditingController c, String label, IconData icon,
+          {TextInputType type = TextInputType.text}) =>
+      TextField(
+        controller: c,
+        keyboardType: type,
+        decoration: InputDecoration(
+          labelText: label,
+          prefixIcon: Icon(icon, size: 20),
+          border:
+              OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       );
 }

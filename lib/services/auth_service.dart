@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'notifications_service.dart';
 
 /// Service d'authentification Firebase pour Tic-Tac.
 class AuthService {
@@ -98,10 +99,14 @@ class AuthService {
 
   Future<void> signOut() {
     clearAdminCache();
+    NotificationsService.instance.stopWatching();
     return _auth.signOut();
   }
 
   bool? _isAdminCache;
+
+  /// Valeur admin connue en cache (false si pas encore vérifiée).
+  bool get isAdminSync => _isAdminCache ?? false;
 
   /// Vérifie si l'utilisateur connecté est administrateur
   /// (champ role == 'admin' dans son profil Firestore).
@@ -115,6 +120,10 @@ class AuthService {
           .doc(user.uid)
           .get();
       _isAdminCache = (doc.data()?['role'] as String?) == 'admin';
+      if (_isAdminCache == true) {
+        // Démarrer l'écoute des paiements à valider (cloche admin)
+        NotificationsService.instance.startWatching();
+      }
       return _isAdminCache!;
     } catch (_) {
       return false;

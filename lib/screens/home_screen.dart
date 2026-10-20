@@ -1,8 +1,12 @@
+import 'dart:async';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
+import '../services/notifications_service.dart';
+import 'admin_notifications_screen.dart';
 import '../widgets/search_bar_widget.dart';
 import '../widgets/ad_card.dart';
 import '../widgets/category_grid.dart';
@@ -61,6 +65,8 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoadingAds = true;
   String? _adsError;
 
+  StreamSubscription<User?>? _authSub;
+
   @override
   void initState() {
     super.initState();
@@ -70,7 +76,19 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _showCompactSearch = show);
       }
     });
+    // Réagir à la connexion / déconnexion (cloche admin, restrictions)
+    NotificationsService.instance.addListener(_onNotifChanged);
+    _authSub = AuthService.instance.authState.listen((user) async {
+      if (user != null) {
+        await AuthService.instance.isAdmin(); // démarre la cloche si admin
+      }
+      if (mounted) setState(() {});
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAds());
+  }
+
+  void _onNotifChanged() {
+    if (mounted) setState(() {});
   }
 
   /// Ouvre l'écran de recherche avec la requête saisie
@@ -111,6 +129,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    NotificationsService.instance.removeListener(_onNotifChanged);
+    _authSub?.cancel();
     _scrollController.dispose();
     _pageController.dispose();
     super.dispose();
@@ -146,28 +166,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               titleSpacing: 14,
               actions: [
-                IconButton(
-                  tooltip: 'Notifications',
-                  icon: Stack(
-                    children: [
-                      const Icon(Icons.notifications_outlined,
-                          color: Colors.white, size: 26),
-                      Positioned(
-                        top: 0,
-                        right: 0,
-                        child: Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppColors.accentOrange,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  onPressed: () {},
-                ),
+                _buildBellButton(),
                 IconButton(
                   tooltip: 'Mon compte',
                   icon: const Icon(Icons.person_outline,
@@ -767,6 +766,16 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(width: 58),
             _NavItem(2, Icons.favorite_border_rounded,
                 Icons.favorite_rounded, 'Favoris', _bottomNavIndex, (i) {
+              if (AuthService.instance.isAdminSync) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text(
+                        'Un compte administrateur n\'a pas de favoris.'),
+                    backgroundColor: AppColors.accentOrange,
+                  ),
+                );
+                return;
+              }
               setState(() => _bottomNavIndex = i);
               Navigator.push(
                 context,
@@ -791,6 +800,62 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+    );
+  }
+
+  /// Cloche de notifications. Pour un admin : badge avec le nombre de
+  /// paiements à valider non lus + ouverture de la page Notifications.
+  Widget _buildBellButton() {
+    final isAdmin = AuthService.instance.isAdminSync;
+    final unread = isAdmin ? NotificationsService.instance.unreadCount : 0;
+    return IconButton(
+      tooltip: 'Notifications',
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          const Icon(Icons.notifications_outlined,
+              color: Colors.white, size: 26),
+          if (unread > 0)
+            Positioned(
+              top: -5,
+              right: -6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 4.5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                      color: AppColors.primaryGreen, width: 1.2),
+                ),
+                constraints:
+                    const BoxConstraints(minWidth: 16, minHeight: 15),
+                child: Text(
+                  unread > 99 ? '99+' : '$unread',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 9.5,
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      height: 1.2),
+                ),
+              ),
+            ),
+        ],
+      ),
+      onPressed: () {
+        if (isAdmin) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => const AdminNotificationsScreen()),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Aucune nouvelle notification.')),
+          );
+        }
+      },
     );
   }
 
@@ -851,6 +916,19 @@ class _HomeScreenState extends State<HomeScreen> {
       _showLoginSheet(context);
       return;
     }
+    // Un administrateur ne publie pas d'annonces
+    if (await AuthService.instance.isAdmin()) {
+      if (!context.mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Un compte administrateur ne peut pas publier d\'annonces.'),
+          backgroundColor: AppColors.accentOrange,
+        ),
+      );
+      return;
+    }
+    if (!context.mounted) return;
     final published = await Navigator.push<bool>(
       context,
       MaterialPageRoute(builder: (_) => const PostAdScreen()),

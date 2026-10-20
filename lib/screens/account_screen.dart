@@ -33,11 +33,12 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _load() async {
     final p = await AuthService.instance.fetchProfile();
+    final isAdmin = (p?['role'] as String?) == 'admin';
     // Quota du mois
     int used = 0;
     int quota = 2;
     final uid = AuthService.instance.currentUser?.uid;
-    if (uid != null) {
+    if (uid != null && !isAdmin) {
       try {
         final results = await Future.wait([
           AdsService.instance.countThisMonth(uid),
@@ -201,8 +202,11 @@ class _AccountScreenState extends State<AccountScreen> {
                   const SizedBox(height: 14),
 
                   // ── Quota annonces gratuites ─────────────
-                  _quotaCard(),
-                  const SizedBox(height: 20),
+                  if (role != 'admin') ...[
+                    _quotaCard(),
+                    const SizedBox(height: 20),
+                  ] else
+                    const SizedBox(height: 6),
 
                   // ── Menu ─────────────────────────────────────
                   if (role == 'admin')
@@ -241,20 +245,22 @@ class _AccountScreenState extends State<AccountScreen> {
                       icon: Icons.edit_outlined,
                       label: 'Modifier le profil',
                       onTap: () => _editProfile(name, phone)),
-                  _MenuTile(
-                      icon: Icons.list_alt_rounded,
-                      label: 'Mes annonces',
-                      onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const MyAdsScreen()))),
-                  _MenuTile(
-                      icon: Icons.favorite_border_rounded,
-                      label: 'Mes favoris',
-                      onTap: () => Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                              builder: (_) => const FavoritesScreen()))),
+                  if (role != 'admin') ...[
+                    _MenuTile(
+                        icon: Icons.list_alt_rounded,
+                        label: 'Mes annonces',
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const MyAdsScreen()))),
+                    _MenuTile(
+                        icon: Icons.favorite_border_rounded,
+                        label: 'Mes favoris',
+                        onTap: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                                builder: (_) => const FavoritesScreen()))),
+                  ],
                   _MenuTile(
                       icon: Icons.chat_bubble_outline_rounded,
                       label: 'Messages',
