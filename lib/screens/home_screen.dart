@@ -1206,15 +1206,23 @@ class _AppBarTitle extends StatelessWidget {
       children: [
         // Logo box
         Container(
-          width: 32,
-          height: 32,
+          width: 34,
+          height: 34,
+          padding: const EdgeInsets.all(3),
           decoration: BoxDecoration(
             color: Colors.white,
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: BorderRadius.circular(9),
           ),
-          child: const Center(
-            child: Icon(Icons.storefront_rounded,
-                color: AppColors.primaryGreen, size: 18),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.asset(
+              'assets/icons/logo.png',
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => const Icon(
+                  Icons.storefront_rounded,
+                  color: AppColors.primaryGreen,
+                  size: 18),
+            ),
           ),
         ),
         const SizedBox(width: 8),
