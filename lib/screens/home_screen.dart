@@ -297,7 +297,15 @@ class _HomeScreenState extends State<HomeScreen> {
     return '$n';
   }
 
+  /// Seuil minimal avant d'afficher les statistiques publiquement :
+  /// des compteurs à zéro nuisent à la première impression.
+  static const int _kStatsDisplayThreshold = 10;
+
   Widget _buildStatsBar() {
+    // Masquer la barre tant que la plateforme n'a pas assez d'annonces.
+    if (!_isLoadingAds && _statAds < _kStatsDisplayThreshold) {
+      return const SizedBox.shrink();
+    }
     return Container(
       decoration: const BoxDecoration(
         color: Colors.white,
@@ -439,6 +447,11 @@ class _HomeScreenState extends State<HomeScreen> {
   //  TOP ADS
   // ═══════════════════════════════════════════════════════════════
   Widget _buildTopAdsSection() {
+    // Section repliée complètement quand il n'y a rien à montrer :
+    // un espace vide sans contenu dégrade la densité de l'écran.
+    if (!_isLoadingAds && _featuredAds.isEmpty) {
+      return const SizedBox.shrink();
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -612,26 +625,97 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              childAspectRatio: 0.70,
-              crossAxisSpacing: 9,
-              mainAxisSpacing: 9,
-            ),
-            itemCount: _recentAds.length,
-            itemBuilder: (_, i) => AdCard(
-              ad: _recentAds[i],
-              onTap: () => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => DetailScreen(ad: _recentAds[i]),
+          if (_recentAds.isEmpty)
+            _buildEmptyAdsState()
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 0.70,
+                crossAxisSpacing: 9,
+                mainAxisSpacing: 9,
+              ),
+              itemCount: _recentAds.length,
+              itemBuilder: (_, i) => AdCard(
+                ad: _recentAds[i],
+                onTap: () => Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => DetailScreen(ad: _recentAds[i]),
+                  ),
                 ),
               ),
             ),
+        ],
+      ),
+    );
+  }
+
+  /// État vide chaleureux : invite à l'action plutôt que de constater
+  /// l'absence de contenu. L'admin ne voit pas le CTA de publication.
+  Widget _buildEmptyAdsState() {
+    final isAdmin = AuthService.instance.isAdminSync;
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        color: AppColors.primaryGreen.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+            color: AppColors.primaryGreen.withValues(alpha: 0.12)),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: AppColors.primaryGreen.withValues(alpha: 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(Icons.storefront_outlined,
+                size: 36, color: AppColors.primaryGreen),
           ),
+          const SizedBox(height: 16),
+          const Text('La place du marché vous attend !',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.textPrimary)),
+          const SizedBox(height: 6),
+          Text(
+            isAdmin
+                ? 'Aucune annonce en ligne pour le moment. '
+                    'Les nouvelles publications apparaîtront ici.'
+                : 'Soyez le premier à publier dans votre quartier '
+                    'et touchez des milliers d\'acheteurs en RDC.',
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+                fontSize: 12.5,
+                color: AppColors.textSecondary,
+                height: 1.5),
+          ),
+          if (!isAdmin) ...[
+            const SizedBox(height: 18),
+            ElevatedButton.icon(
+              onPressed: () => _openPostAd(context),
+              icon: const Icon(Icons.add_rounded, size: 20),
+              label: const Text('Publier ma première annonce',
+                  style: TextStyle(
+                      fontSize: 13.5, fontWeight: FontWeight.w700)),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accentOrange,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: 20, vertical: 12),
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -722,25 +806,22 @@ class _HomeScreenState extends State<HomeScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('Téléchargez l\'app',
+                const Text('Faites connaître Tic-Tac',
                     style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w800,
                         fontSize: 15)),
                 const SizedBox(height: 4),
-                Text('Recevez les alertes en temps réel',
+                Text('Recommandez l\'app à vos proches',
                     style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.7),
                         fontSize: 12)),
                 const SizedBox(height: 12),
-                Row(
-                  children: [
-                    _StoreButton(
-                        icon: Icons.android, label: 'Google Play'),
-                    const SizedBox(width: 8),
-                    _StoreButton(
-                        icon: Icons.apple, label: 'App Store'),
-                  ],
+                GestureDetector(
+                  onTap: _shareApp,
+                  child: const _StoreButton(
+                      icon: Icons.share_rounded,
+                      label: 'Partager l\'application'),
                 ),
               ],
             ),
@@ -918,6 +999,23 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
     );
+  }
+
+  /// Partage l'application via WhatsApp (canal n°1 en RDC).
+  Future<void> _shareApp() async {
+    final text = Uri.encodeComponent(
+        'Découvre Tic-Tac, la marketplace 100% congolaise pour acheter '
+        'et vendre partout en RDC ! 🇨🇩');
+    final uri = Uri.parse('https://wa.me/?text=$text');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d\'ouvrir le partage.')),
+        );
+      }
+    }
   }
 
   Future<void> _launchContactWhatsapp(String number) async {
