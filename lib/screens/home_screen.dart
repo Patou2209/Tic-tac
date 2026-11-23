@@ -17,6 +17,8 @@ import 'signup_screen.dart';
 import 'post_ad_screen.dart';
 import 'search_screen.dart';
 import 'favorites_screen.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../services/settings_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -174,7 +176,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   tooltip: 'Mon compte',
                   icon: const Icon(Icons.person_outline,
                       color: Colors.white, size: 26),
-                  onPressed: () => _showLoginSheet(context),
+                  onPressed: () {
+                    if (AuthService.instance.isLoggedIn) {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const AccountScreen()),
+                      );
+                    } else {
+                      _showLoginSheet(context);
+                    }
+                  },
                 ),
                 const SizedBox(width: 4),
               ],
@@ -208,7 +220,8 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
       ),
       bottomNavigationBar: _buildBottomNav(),
-      floatingActionButton: _buildFAB(),
+      floatingActionButton:
+          AuthService.instance.isAdminSync ? null : _buildFAB(),
       floatingActionButtonLocation: FloatingActionButtonLocation.centerDocked,
     );
   }
@@ -752,6 +765,7 @@ class _HomeScreenState extends State<HomeScreen> {
   //  BOTTOM NAV
   // ═══════════════════════════════════════════════════════════════
   Widget _buildBottomNav() {
+    final isAdmin = AuthService.instance.isAdminSync;
     return BottomAppBar(
       color: Colors.white,
       elevation: 10,
@@ -776,44 +790,154 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (mounted) setState(() => _bottomNavIndex = 0);
               });
             }),
-            const SizedBox(width: 58),
-            _NavItem(2, Icons.favorite_border_rounded,
-                Icons.favorite_rounded, 'Favoris', _bottomNavIndex, (i) {
-              if (AuthService.instance.isAdminSync) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text(
-                        'Un compte administrateur n\'a pas de favoris.'),
-                    backgroundColor: AppColors.accentOrange,
-                  ),
-                );
-                return;
-              }
-              setState(() => _bottomNavIndex = i);
-              Navigator.push(
-                context,
-                MaterialPageRoute(builder: (_) => const FavoritesScreen()),
-              ).then((_) {
-                if (mounted) setState(() => _bottomNavIndex = 0);
-              });
-            }),
-            _NavItem(3, Icons.person_outline_rounded,
-                Icons.person_rounded, 'Compte', _bottomNavIndex, (i) {
-              setState(() => _bottomNavIndex = i);
-              if (AuthService.instance.isLoggedIn) {
-                // Déjà connecté → ouvrir directement Mon Compte
+            if (!isAdmin) const SizedBox(width: 58),
+            if (!isAdmin)
+              _NavItem(2, Icons.favorite_border_rounded,
+                  Icons.favorite_rounded, 'Favoris', _bottomNavIndex, (i) {
+                setState(() => _bottomNavIndex = i);
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (_) => const AccountScreen()),
-                );
-              } else {
-                _showLoginSheet(context);
-              }
+                  MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+                ).then((_) {
+                  if (mounted) setState(() => _bottomNavIndex = 0);
+                });
+              }),
+            _NavItem(3, Icons.support_agent_outlined,
+                Icons.support_agent_rounded, 'Contact', _bottomNavIndex,
+                (i) {
+              _openContact(context);
             }),
           ],
         ),
       ),
     );
+  }
+
+  /// Ouvre la fiche Contact : adresse + redirection WhatsApp.
+  /// Les coordonnées sont configurables dans les paramètres Admin.
+  Future<void> _openContact(BuildContext context) async {
+    final settings = await SettingsService.instance.fetch();
+    if (!context.mounted) return;
+    final whatsapp = settings.contactWhatsapp.trim();
+    final address = settings.contactAddress.trim();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.white,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (_) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Contactez-nous',
+                  style: TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text(
+                  'Une question ? Notre équipe Tic-Tac est à votre écoute.',
+                  style: TextStyle(
+                      fontSize: 12.5, color: AppColors.textSecondary)),
+              const SizedBox(height: 16),
+              if (address.isNotEmpty) ...[
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Icon(Icons.location_on_outlined,
+                        size: 20, color: AppColors.primaryGreen),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(address,
+                          style: const TextStyle(
+                              fontSize: 13.5,
+                              color: AppColors.textPrimary,
+                              height: 1.4)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (whatsapp.isNotEmpty)
+                Row(
+                  children: [
+                    const Icon(Icons.phone_outlined,
+                        size: 20, color: AppColors.primaryGreen),
+                    const SizedBox(width: 10),
+                    Text(whatsapp,
+                        style: const TextStyle(
+                            fontSize: 13.5,
+                            fontWeight: FontWeight.w600,
+                            color: AppColors.textPrimary)),
+                  ],
+                ),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton.icon(
+                  onPressed: whatsapp.isEmpty
+                      ? null
+                      : () => _launchContactWhatsapp(whatsapp),
+                  icon: const Icon(Icons.chat_rounded, size: 20),
+                  label: const Text('Nous écrire sur WhatsApp',
+                      style: TextStyle(
+                          fontSize: 15, fontWeight: FontWeight.w800)),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFF25D366),
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                ),
+              ),
+              if (whatsapp.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.only(top: 8),
+                  child: Text(
+                      'Numéro WhatsApp non configuré pour le moment.',
+                      style: TextStyle(
+                          fontSize: 12, color: AppColors.textSecondary)),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _launchContactWhatsapp(String number) async {
+    final digits = number.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.isEmpty) return;
+    final text = Uri.encodeComponent(
+        'Bonjour Tic-Tac ! Je vous contacte depuis l\'application.');
+    final uri = Uri.parse('https://wa.me/$digits?text=$text');
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Impossible d\'ouvrir WhatsApp.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   /// Cloche de notifications. Pour un admin : badge avec le nombre de

@@ -67,10 +67,16 @@ class AdminService {
   }) async {
     FirebaseApp? secondary;
     try {
-      secondary = await Firebase.initializeApp(
-        name: 'adminCreator',
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
+      // Réutiliser l'app secondaire si elle existe déjà (évite l'erreur
+      // "duplicate-app" lors d'une 2e création d'admin).
+      try {
+        secondary = Firebase.app('adminCreator');
+      } catch (_) {
+        secondary = await Firebase.initializeApp(
+          name: 'adminCreator',
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+      }
       final auth = FirebaseAuth.instanceFor(app: secondary);
       final cred = await auth.createUserWithEmailAndPassword(
         email: email.trim(),
@@ -103,10 +109,14 @@ class AdminService {
       }
     } catch (e) {
       if (kDebugMode) debugPrint('createAdmin error: $e');
-      return 'Impossible de créer l\'administrateur. Réessayez.';
+      return 'Impossible de créer l\'administrateur ($e).';
     } finally {
+      // Ne pas supprimer l'app secondaire : sa suppression échoue
+      // parfois sur le web et bloque les créations suivantes.
       try {
-        await secondary?.delete();
+        if (secondary != null) {
+          await FirebaseAuth.instanceFor(app: secondary).signOut();
+        }
       } catch (_) {}
     }
   }

@@ -474,6 +474,16 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               color: AppColors.textSecondary),
           onSelected: (v) => _adminAction(ad, v),
           itemBuilder: (_) => [
+            if (ad.isExpired)
+              const PopupMenuItem(
+                value: 'renew',
+                child: Row(children: [
+                  Icon(Icons.autorenew_rounded,
+                      size: 18, color: AppColors.primaryGreen),
+                  SizedBox(width: 8),
+                  Text('Renouveler l\'annonce'),
+                ]),
+              ),
             if (ad.isActive)
               const PopupMenuItem(
                 value: 'remove',
@@ -517,6 +527,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     } else if (action == 'restore') {
       err = await AdsService.instance.updateStatus(ad.id, AdStatus.active);
       _snack(err ?? 'Annonce remise en ligne.', err == null);
+    } else if (action == 'renew') {
+      err = await AdsService.instance.renewAd(ad.id);
+      _snack(err ?? 'Annonce renouvelée avec succès.', err == null);
     } else if (action == 'delete') {
       final ok = await showDialog<bool>(
         context: context,
@@ -960,6 +973,10 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
   final _airtelCtrl = TextEditingController();
   final _certFcCtrl = TextEditingController();
   final _certUsdCtrl = TextEditingController();
+  final _validityCtrl = TextEditingController();
+  final _contactWaCtrl = TextEditingController();
+  final _contactAddrCtrl = TextEditingController();
+  bool _promoFreeAds = false;
   bool _loading = true;
   bool _busy = false;
 
@@ -984,6 +1001,10 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     _certUsdCtrl.text = s.certPriceUsd % 1 == 0
         ? s.certPriceUsd.toInt().toString()
         : s.certPriceUsd.toString();
+    _validityCtrl.text = s.adValidityDays.toString();
+    _contactWaCtrl.text = s.contactWhatsapp;
+    _contactAddrCtrl.text = s.contactAddress;
+    _promoFreeAds = s.promoFreeAds;
     setState(() => _loading = false);
   }
 
@@ -997,6 +1018,9 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     _airtelCtrl.dispose();
     _certFcCtrl.dispose();
     _certUsdCtrl.dispose();
+    _validityCtrl.dispose();
+    _contactWaCtrl.dispose();
+    _contactAddrCtrl.dispose();
     super.dispose();
   }
 
@@ -1011,6 +1035,10 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
       airtelNumber: _airtelCtrl.text.trim(),
       certPriceFc: double.tryParse(_certFcCtrl.text.trim()) ?? 25000,
       certPriceUsd: double.tryParse(_certUsdCtrl.text.trim()) ?? 10,
+      adValidityDays: int.tryParse(_validityCtrl.text.trim()) ?? 30,
+      contactWhatsapp: _contactWaCtrl.text.trim(),
+      contactAddress: _contactAddrCtrl.text.trim(),
+      promoFreeAds: _promoFreeAds,
     );
     final err = await SettingsService.instance.save(settings);
     if (!mounted) return;
@@ -1047,6 +1075,44 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
           const SizedBox(height: 12),
           _field(_quotaCtrl, 'Annonces gratuites par mois / utilisateur',
               Icons.card_giftcard_rounded, TextInputType.number),
+          const SizedBox(height: 12),
+          _field(_validityCtrl, 'Durée de validité d\'une annonce (jours)',
+              Icons.timer_outlined, TextInputType.number),
+          const SizedBox(height: 12),
+          Container(
+            decoration: BoxDecoration(
+              border: Border.all(color: AppColors.divider),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: SwitchListTile(
+              value: _promoFreeAds,
+              onChanged: (v) => setState(() => _promoFreeAds = v),
+              activeThumbColor: AppColors.primaryGreen,
+              title: const Text('Promotion : annonces gratuites',
+                  style: TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700)),
+              subtitle: const Text(
+                  'Pendant la promotion, toutes les annonces sont '
+                  'publiées gratuitement (quota ignoré).',
+                  style: TextStyle(
+                      fontSize: 11.5, color: AppColors.textSecondary)),
+            ),
+          ),
+          const SizedBox(height: 24),
+          const Text('Contact de l\'équipe Tic-Tac',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Affichés dans le bouton « Contact » de l\'application. '
+            'Le numéro ouvre WhatsApp.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          _field(_contactWaCtrl, 'Numéro WhatsApp (ex: +243970000000)',
+              Icons.chat_outlined, TextInputType.phone),
+          const SizedBox(height: 12),
+          _field(_contactAddrCtrl, 'Adresse physique',
+              Icons.location_on_outlined, TextInputType.text),
           const SizedBox(height: 24),
           const Text('Certification des utilisateurs',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
@@ -1513,7 +1579,9 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
         color: Colors.white,
         borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
       ),
-      child: SingleChildScrollView(
+      child: SafeArea(
+        top: false,
+        child: SingleChildScrollView(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -1599,6 +1667,7 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
               ),
             ),
           ],
+        ),
         ),
       ),
     );

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/ad_model.dart';
+import 'settings_service.dart';
 
 /// Service de chargement des annonces depuis Firestore.
 /// Requêtes simples (sans orderBy composé) + tri en mémoire
@@ -67,9 +68,10 @@ class AdsService {
   /// [needsPayment] : si true, l'annonce repasse en attente de paiement.
   Future<String?> renewAd(String adId, {bool needsPayment = false}) async {
     try {
+      final days = (await SettingsService.instance.fetch()).adValidityDays;
       await _db.collection('ads').doc(adId).update({
         'expires_at': Timestamp.fromDate(
-            DateTime.now().add(const Duration(days: kAdValidityDays))),
+            DateTime.now().add(Duration(days: days))),
         'status': AdStatus.active,
         if (needsPayment) 'payment_status': AdPayment.pending,
       });
@@ -378,6 +380,8 @@ class AdsService {
     int quantity = 1,
   }) async {
     try {
+      final validityDays =
+          (await SettingsService.instance.fetch()).adValidityDays;
       final ref = await _db.collection('ads').add({
         'title': title.trim(),
         'description': description.trim(),
@@ -404,7 +408,7 @@ class AdsService {
         'salary_max': salaryMax,
         'quantity': quantity,
         'expires_at': Timestamp.fromDate(
-            DateTime.now().add(const Duration(days: kAdValidityDays))),
+            DateTime.now().add(Duration(days: validityDays))),
         'created_at': FieldValue.serverTimestamp(),
       });
       lastPublishedAdId = ref.id;

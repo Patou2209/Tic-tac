@@ -12,6 +12,10 @@ class AppSettings {
   final String airtelNumber;
   final double certPriceFc;
   final double certPriceUsd;
+  final int adValidityDays;
+  final String contactWhatsapp;
+  final String contactAddress;
+  final bool promoFreeAds;
 
   const AppSettings({
     this.adPriceFc = 5000,
@@ -22,6 +26,10 @@ class AppSettings {
     this.airtelNumber = '',
     this.certPriceFc = 25000,
     this.certPriceUsd = 10,
+    this.adValidityDays = 30,
+    this.contactWhatsapp = '',
+    this.contactAddress = '',
+    this.promoFreeAds = false,
   });
 
   factory AppSettings.fromMap(Map<String, dynamic> data) {
@@ -36,6 +44,10 @@ class AppSettings {
       airtelNumber: (data['airtel_number'] as String?) ?? '',
       certPriceFc: toD(data['cert_price_fc'], 25000),
       certPriceUsd: toD(data['cert_price_usd'], 10),
+      adValidityDays: toI(data['ad_validity_days'], 30),
+      contactWhatsapp: (data['contact_whatsapp'] as String?) ?? '',
+      contactAddress: (data['contact_address'] as String?) ?? '',
+      promoFreeAds: (data['promo_free_ads'] as bool?) ?? false,
     );
   }
 
@@ -48,6 +60,10 @@ class AppSettings {
         'airtel_number': airtelNumber,
         'cert_price_fc': certPriceFc,
         'cert_price_usd': certPriceUsd,
+        'ad_validity_days': adValidityDays,
+        'contact_whatsapp': contactWhatsapp,
+        'contact_address': contactAddress,
+        'promo_free_ads': promoFreeAds,
       };
 
   String get priceDisplay {

@@ -361,7 +361,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
         ),
       );
 
-  /// Renouvelle une annonce expirée pour 30 jours.
+  /// Renouvelle une annonce expirée (durée configurée par l'admin).
   Future<void> _renew(AdModel ad) async {
     final ok = await showDialog<bool>(
       context: context,
@@ -372,8 +372,8 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
           SizedBox(width: 10),
           Expanded(child: Text('Renouveler l\'annonce ?')),
         ]),
-        content: Text('« ${ad.title} » sera renouvelée pour '
-            '$kAdValidityDays jours et réapparaîtra en ligne.'),
+        content: Text('« ${ad.title} » sera renouvelée et '
+            'réapparaîtra en ligne.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -391,7 +391,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     final err = await AdsService.instance.renewAd(ad.id);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(err ?? 'Annonce renouvelée pour $kAdValidityDays jours !'),
+      content: Text(err ?? 'Annonce renouvelée avec succès !'),
       backgroundColor: err == null ? AppColors.primaryGreen : Colors.red,
     ));
     if (err == null) _load();

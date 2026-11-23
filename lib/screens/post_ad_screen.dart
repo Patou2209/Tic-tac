@@ -236,7 +236,9 @@ class _PostAdScreenState extends State<PostAdScreen> {
       final settings = await SettingsService.instance.fetch();
       final publishedThisMonth =
           await AdsService.instance.countThisMonth(user?.uid ?? '');
-      final isFreeQuota = publishedThisMonth < settings.freeAdsPerMonth;
+      // Promotion active = toutes les annonces gratuites (quota ignoré)
+      final isFreeQuota = settings.promoFreeAds ||
+          publishedThisMonth < settings.freeAdsPerMonth;
 
       err = await AdsService.instance.publishAd(
         title: title,
