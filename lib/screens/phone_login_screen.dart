@@ -4,13 +4,15 @@ import 'package:flutter/services.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 
-/// Connexion / inscription par numéro de téléphone (code SMS).
+/// Écran d'authentification Tic-Tac.
 ///
-/// Étapes : numéro → code SMS → nom (uniquement pour un nouveau compte).
-/// Avec [linkMode], le numéro est associé au compte déjà connecté
-/// (anciens comptes e-mail) au lieu d'ouvrir une nouvelle session.
+/// - **Se connecter** : numéro de téléphone + mot de passe.
+/// - **Créer un compte** : nom, numéro, mot de passe, puis vérification
+///   du numéro par code SMS (OTP).
+/// - **Mot de passe oublié** : numéro, code SMS, nouveau mot de passe.
+/// - [linkMode] : associe un numéro à un ancien compte e-mail connecté.
 ///
-/// Renvoie `true` via Navigator.pop quand la connexion a abouti.
+/// Renvoie `true` via Navigator.pop quand l'utilisateur est connecté.
 class PhoneLoginScreen extends StatefulWidget {
   final bool linkMode;
   const PhoneLoginScreen({super.key, this.linkMode = false});
@@ -19,15 +21,20 @@ class PhoneLoginScreen extends StatefulWidget {
   State<PhoneLoginScreen> createState() => _PhoneLoginScreenState();
 }
 
-enum _Step { phone, code, name }
+enum _Mode { login, signup, reset, link }
 
 class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
-  final _phoneCtrl = TextEditingController();
-  final _codeCtrl = TextEditingController();
   final _nameCtrl = TextEditingController();
+  final _phoneCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+  final _pass2Ctrl = TextEditingController();
+  final _codeCtrl = TextEditingController();
 
-  _Step _step = _Step.phone;
+  late _Mode _mode = widget.linkMode ? _Mode.link : _Mode.login;
+  bool _codeStep = false; // étape de saisie du code SMS
   bool _busy = false;
+  bool _obscure = true;
+  bool _finishing = false;
   String? _error;
   int _resendIn = 0;
   Timer? _timer;
@@ -43,18 +50,28 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   void dispose() {
     AuthService.instance.autoVerified.removeListener(_onAutoVerified);
     _timer?.cancel();
-    _phoneCtrl.dispose();
-    _codeCtrl.dispose();
-    _nameCtrl.dispose();
+    for (final c in [_nameCtrl, _phoneCtrl, _passCtrl, _pass2Ctrl, _codeCtrl]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
-  // Android peut valider le SMS tout seul pendant l'étape "code".
+  void _setMode(_Mode m) => setState(() {
+        _mode = m;
+        _codeStep = false;
+        _error = null;
+        _codeCtrl.clear();
+      });
+
+  void _fail(String msg) => setState(() {
+        _busy = false;
+        _error = msg;
+      });
+
+  // Android peut valider le SMS automatiquement pendant l'étape « code ».
   void _onAutoVerified() {
-    if (AuthService.instance.autoVerified.value &&
-        mounted &&
-        _step == _Step.code) {
-      _afterSignedIn();
+    if (AuthService.instance.autoVerified.value && mounted && _codeStep) {
+      _afterOtp();
     }
   }
 
@@ -68,259 +85,323 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     });
   }
 
-  Future<void> _sendCode({bool resend = false}) async {
-    final raw = _phoneCtrl.text.trim();
-    if (raw.replaceAll(RegExp(r'\D'), '').length < 9) {
-      setState(() => _error = 'Entrez un numéro valide (ex : 0812345678).');
+  // ── Validation du formulaire ─────────────────────────────────
+  String? _validate() {
+    if (_phoneCtrl.text.replaceAll(RegExp(r'\D'), '').length < 9) {
+      return 'Entrez un numéro valide (ex : 0812345678).';
+    }
+    if (_mode == _Mode.signup && _nameCtrl.text.trim().length < 2) {
+      return 'Entrez votre nom complet.';
+    }
+    if (_mode == _Mode.login && _passCtrl.text.isEmpty) {
+      return 'Entrez votre mot de passe.';
+    }
+    if (_mode == _Mode.signup || _mode == _Mode.reset) {
+      if (_passCtrl.text.length < 6) {
+        return 'Mot de passe : 6 caractères minimum.';
+      }
+      if (_passCtrl.text != _pass2Ctrl.text) {
+        return 'Les mots de passe ne correspondent pas.';
+      }
+    }
+    return null;
+  }
+
+  Future<void> _submitForm() async {
+    final err = _validate();
+    if (err != null) return setState(() => _error = err);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    if (_mode == _Mode.login) {
+      final e = await AuthService.instance
+          .signInWithPhonePassword(_phoneCtrl.text, _passCtrl.text);
+      if (!mounted) return;
+      if (e != null) return _fail(e);
+      Navigator.of(context).pop(true);
       return;
     }
+    await _sendCode();
+  }
+
+  Future<void> _sendCode({bool resend = false}) async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
       final step = await AuthService.instance
-          .sendCode(raw, link: widget.linkMode, resend: resend);
+          .sendCode(_phoneCtrl.text, link: _mode == _Mode.link, resend: resend);
       if (!mounted) return;
-      if (step == PhoneAuthStep.done) {
-        await _afterSignedIn();
-        return;
-      }
+      if (step == PhoneAuthStep.done) return _afterOtp();
       setState(() {
         _busy = false;
-        _step = _Step.code;
+        _codeStep = true;
       });
       _startResendTimer();
     } on PhoneAuthError catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _busy = false;
-        _error = e.message;
-      });
+      if (mounted) _fail(e.message);
     }
   }
 
-  Future<void> _verify() async {
+  Future<void> _verifyCode() async {
     setState(() {
       _busy = true;
       _error = null;
     });
     final err = await AuthService.instance
-        .verifyCode(_codeCtrl.text, link: widget.linkMode);
+        .verifyCode(_codeCtrl.text, link: _mode == _Mode.link);
     if (!mounted) return;
-    if (err != null) {
-      setState(() {
-        _busy = false;
-        _error = err;
-      });
-      return;
-    }
-    await _afterSignedIn();
+    if (err != null) return _fail(err);
+    await _afterOtp();
   }
 
-  bool _finishing = false;
-
-  Future<void> _afterSignedIn() async {
+  /// Après vérification du numéro par SMS.
+  Future<void> _afterOtp() async {
     if (_finishing) return;
     _finishing = true;
-    if (widget.linkMode) {
-      if (!mounted) return;
-      Navigator.of(context).pop(true);
-      return;
+    String? err;
+    switch (_mode) {
+      case _Mode.signup:
+        err = await AuthService.instance
+            .finishSignup(_nameCtrl.text, _passCtrl.text);
+      case _Mode.reset:
+        err = await AuthService.instance.finishPasswordReset(_passCtrl.text);
+      case _Mode.link:
+      case _Mode.login:
+        err = null;
     }
-    final needsProfile = await AuthService.instance.needsProfile();
-    if (!mounted) return;
-    if (needsProfile) {
-      _finishing = false;
-      setState(() {
-        _busy = false;
-        _error = null;
-        _step = _Step.name;
-      });
-      return;
-    }
-    Navigator.of(context).pop(true);
-  }
-
-  Future<void> _saveName() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final err = await AuthService.instance.completeProfile(_nameCtrl.text);
+    _finishing = false;
     if (!mounted) return;
     if (err != null) {
       setState(() {
-        _busy = false;
-        _error = err;
+        _codeStep = false;
+        _codeCtrl.clear();
       });
-      return;
+      return _fail(err);
     }
     Navigator.of(context).pop(true);
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Row(children: [
-          Icon(Icons.celebration_rounded, color: Colors.white, size: 18),
-          SizedBox(width: 8),
-          Expanded(child: Text('Bienvenue sur Tic-Tac ! Votre compte est créé.')),
-        ]),
+    if (_mode == _Mode.signup || _mode == _Mode.reset) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text(_mode == _Mode.signup
+            ? 'Bienvenue sur Tic-Tac ! Votre compte est créé.'
+            : 'Mot de passe modifié. Vous êtes connecté.'),
         backgroundColor: AppColors.primaryGreen,
-      ),
-    );
+      ));
+    }
+  }
+
+  // ── Interface ────────────────────────────────────────────────
+  String get _title => switch (_mode) {
+        _Mode.login => 'Connexion',
+        _Mode.signup => 'Créer un compte',
+        _Mode.reset => 'Mot de passe oublié',
+        _Mode.link => 'Associer mon numéro',
+      };
+
+  String get _subtitle {
+    if (_codeStep) {
+      return 'Entrez le code à 6 chiffres envoyé par SMS au\n'
+          '${AuthService.normalizePhone(_phoneCtrl.text)}';
+    }
+    return switch (_mode) {
+      _Mode.login => 'Connectez-vous avec votre numéro et votre mot de passe.',
+      _Mode.signup => 'Créez votre compte : votre numéro sera vérifié par SMS.',
+      _Mode.reset =>
+        'Choisissez un nouveau mot de passe : votre numéro sera vérifié par SMS.',
+      _Mode.link =>
+        'Associez votre numéro pour vous connecter par téléphone à l\'avenir.',
+    };
+  }
+
+  String get _cta {
+    if (_codeStep) return 'Valider le code';
+    return switch (_mode) {
+      _Mode.login => 'Se connecter',
+      _Mode.signup => 'Créer mon compte',
+      _Mode.reset => 'Recevoir le code par SMS',
+      _Mode.link => 'Recevoir le code par SMS',
+    };
   }
 
   @override
   Widget build(BuildContext context) {
-    return PopScope(
-      // Un nouveau compte doit renseigner son nom avant de quitter.
-      canPop: _step != _Step.name,
-      child: Scaffold(
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
         backgroundColor: Colors.white,
-        appBar: AppBar(
-          backgroundColor: Colors.white,
-          foregroundColor: AppColors.textPrimary,
-          elevation: 0,
-          automaticallyImplyLeading: _step != _Step.name,
-          title: Text(
-              widget.linkMode ? 'Associer mon numéro' : 'Connexion',
-              style:
-                  const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
-          centerTitle: true,
-        ),
-        body: SafeArea(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const _Logo(),
-                const SizedBox(height: 8),
-                Center(
-                  child: Text(
-                    switch (_step) {
-                      _Step.phone => widget.linkMode
-                          ? 'Associez votre numéro pour vous connecter\npar téléphone à l\'avenir.'
-                          : 'Connectez-vous ou créez votre compte\navec votre numéro de téléphone.',
-                      _Step.code =>
-                        'Entrez le code à 6 chiffres envoyé par SMS au\n${AuthService.normalizePhone(_phoneCtrl.text)}',
-                      _Step.name => 'Dernière étape : comment vous appelez-vous ?',
-                    },
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(
-                        color: AppColors.textSecondary,
-                        fontSize: 14,
-                        height: 1.4),
+        foregroundColor: AppColors.textPrimary,
+        elevation: 0,
+        title: Text(_title,
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const _Logo(),
+              const SizedBox(height: 16),
+              if (!widget.linkMode && !_codeStep && _mode != _Mode.reset)
+                _tabs(),
+              const SizedBox(height: 14),
+              Text(_subtitle,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      color: AppColors.textSecondary,
+                      fontSize: 13.5,
+                      height: 1.4)),
+              const SizedBox(height: 22),
+              if (_codeStep) ..._codeFields() else ..._formFields(),
+              if (_error != null) _errorBox(_error!),
+              SizedBox(
+                height: 52,
+                child: ElevatedButton(
+                  onPressed:
+                      _busy ? null : (_codeStep ? _verifyCode : _submitForm),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                    foregroundColor: Colors.white,
+                    elevation: 0,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.4, color: Colors.white))
+                      : Text(_cta,
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
                 ),
-                const SizedBox(height: 28),
-                ...switch (_step) {
-                  _Step.phone => _phoneStep(),
-                  _Step.code => _codeStep(),
-                  _Step.name => _nameStep(),
-                },
-                if (_error != null) _errorBox(_error!),
-                const SizedBox(height: 4),
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton(
-                    onPressed: _busy
-                        ? null
-                        : switch (_step) {
-                            _Step.phone => () => _sendCode(),
-                            _Step.code => _verify,
-                            _Step.name => _saveName,
-                          },
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppColors.primaryGreen,
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: _busy
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(
-                                strokeWidth: 2.4, color: Colors.white))
-                        : Text(
-                            switch (_step) {
-                              _Step.phone => 'Recevoir le code par SMS',
-                              _Step.code => 'Valider le code',
-                              _Step.name => 'Terminer l\'inscription',
-                            },
-                            style: const TextStyle(
-                                fontSize: 15, fontWeight: FontWeight.w700)),
-                  ),
-                ),
-                if (_step == _Step.code) ...[
-                  const SizedBox(height: 10),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      TextButton(
-                        onPressed: _busy
-                            ? null
-                            : () => setState(() {
-                                  _step = _Step.phone;
-                                  _codeCtrl.clear();
-                                  _error = null;
-                                }),
-                        child: const Text('Changer de numéro'),
-                      ),
-                      TextButton(
-                        onPressed: _busy || _resendIn > 0
-                            ? null
-                            : () => _sendCode(resend: true),
-                        child: Text(_resendIn > 0
-                            ? 'Renvoyer ($_resendIn s)'
-                            : 'Renvoyer le code'),
-                      ),
-                    ],
-                  ),
-                ],
-                if (_step == _Step.phone && !widget.linkMode) ...[
-                  const SizedBox(height: 22),
-                  Center(
-                    child: TextButton(
-                      onPressed: _busy ? null : _openEmailLogin,
-                      child: const Text(
-                          'Ancien compte avec e-mail ? Se connecter',
-                          style: TextStyle(
-                              fontSize: 12.5,
-                              color: AppColors.textSecondary,
-                              decoration: TextDecoration.underline)),
-                    ),
-                  ),
-                ],
-              ],
-            ),
+              ),
+              ..._footer(),
+            ],
           ),
         ),
       ),
     );
   }
 
-  List<Widget> _phoneStep() => [
+  Widget _tabs() => Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: AppColors.background,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(children: [
+          _tab('Se connecter', _Mode.login),
+          _tab('Créer un compte', _Mode.signup),
+        ]),
+      );
+
+  Widget _tab(String label, _Mode m) {
+    final sel = _mode == m;
+    return Expanded(
+      child: GestureDetector(
+        onTap: _busy ? null : () => _setMode(m),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: BoxDecoration(
+            color: sel ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(9),
+            boxShadow: sel
+                ? [
+                    BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.06),
+                        blurRadius: 6)
+                  ]
+                : null,
+          ),
+          child: Text(label,
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color:
+                      sel ? AppColors.primaryGreen : AppColors.textSecondary)),
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _formFields() => [
+        if (_mode == _Mode.signup) ...[
+          const _Label('Nom complet'),
+          TextField(
+            controller: _nameCtrl,
+            textCapitalization: TextCapitalization.words,
+            decoration: _dec('Jean Mukendi', Icons.person_outline),
+          ),
+          const SizedBox(height: 14),
+        ],
         const _Label('Numéro de téléphone (WhatsApp)'),
         TextField(
           controller: _phoneCtrl,
           keyboardType: TextInputType.phone,
-          autofocus: true,
           inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[\d+ ]')),
+            FilteringTextInputFormatter.allow(RegExp(r'[\d+ ]'))
           ],
-          onSubmitted: (_) => _sendCode(),
           decoration: _dec('0812345678', Icons.phone_outlined).copyWith(
-            helperText:
-                'Ce numéro servira aussi de contact WhatsApp sur vos annonces.',
+            helperText: _mode == _Mode.signup
+                ? 'Ce numéro servira aussi de contact WhatsApp sur vos annonces.'
+                : null,
             helperMaxLines: 2,
           ),
         ),
-        const SizedBox(height: 18),
+        if (_mode != _Mode.link) ...[
+          const SizedBox(height: 14),
+          _Label(
+              _mode == _Mode.reset ? 'Nouveau mot de passe' : 'Mot de passe'),
+          TextField(
+            controller: _passCtrl,
+            obscureText: _obscure,
+            onSubmitted: (_) => _mode == _Mode.login ? _submitForm() : null,
+            decoration: _dec('••••••••', Icons.lock_outline).copyWith(
+              suffixIcon: IconButton(
+                icon: Icon(
+                    _obscure
+                        ? Icons.visibility_outlined
+                        : Icons.visibility_off_outlined,
+                    size: 20,
+                    color: AppColors.textLight),
+                onPressed: () => setState(() => _obscure = !_obscure),
+              ),
+            ),
+          ),
+        ],
+        if (_mode == _Mode.signup || _mode == _Mode.reset) ...[
+          const SizedBox(height: 14),
+          const _Label('Confirmer le mot de passe'),
+          TextField(
+            controller: _pass2Ctrl,
+            obscureText: _obscure,
+            decoration: _dec('••••••••', Icons.lock_outline),
+          ),
+        ],
+        if (_mode == _Mode.login)
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: _busy ? null : () => _setMode(_Mode.reset),
+              child: const Text('Mot de passe oublié ?',
+                  style: TextStyle(
+                      color: AppColors.primaryGreen,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600)),
+            ),
+          )
+        else
+          const SizedBox(height: 18),
       ];
 
-  List<Widget> _codeStep() => [
+  List<Widget> _codeFields() => [
         const _Label('Code reçu par SMS'),
         TextField(
           controller: _codeCtrl,
@@ -331,27 +412,67 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
           autofillHints: const [AutofillHints.oneTimeCode],
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           onChanged: (v) {
-            if (v.length == 6 && !_busy) _verify();
+            if (v.length == 6 && !_busy) _verifyCode();
           },
           style: const TextStyle(
               fontSize: 24, letterSpacing: 10, fontWeight: FontWeight.w800),
-          decoration: _dec('••••••', Icons.sms_outlined)
-              .copyWith(counterText: ''),
+          decoration:
+              _dec('••••••', Icons.sms_outlined).copyWith(counterText: ''),
         ),
         const SizedBox(height: 18),
       ];
 
-  List<Widget> _nameStep() => [
-        const _Label('Nom complet'),
-        TextField(
-          controller: _nameCtrl,
-          autofocus: true,
-          textCapitalization: TextCapitalization.words,
-          onSubmitted: (_) => _saveName(),
-          decoration: _dec('Jean Mukendi', Icons.person_outline),
+  List<Widget> _footer() {
+    if (_codeStep) {
+      return [
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            TextButton(
+              onPressed: _busy
+                  ? null
+                  : () => setState(() {
+                        _codeStep = false;
+                        _codeCtrl.clear();
+                        _error = null;
+                      }),
+              child: const Text('Modifier le numéro'),
+            ),
+            TextButton(
+              onPressed:
+                  _busy || _resendIn > 0 ? null : () => _sendCode(resend: true),
+              child: Text(_resendIn > 0
+                  ? 'Renvoyer ($_resendIn s)'
+                  : 'Renvoyer le code'),
+            ),
+          ],
         ),
-        const SizedBox(height: 18),
       ];
+    }
+    return [
+      if (_mode == _Mode.reset)
+        Center(
+          child: TextButton(
+            onPressed: _busy ? null : () => _setMode(_Mode.login),
+            child: const Text('Retour à la connexion'),
+          ),
+        ),
+      if (_mode == _Mode.login) ...[
+        const SizedBox(height: 18),
+        Center(
+          child: TextButton(
+            onPressed: _busy ? null : _openEmailLogin,
+            child: const Text('Ancien compte avec e-mail ? Se connecter',
+                style: TextStyle(
+                    fontSize: 12.5,
+                    color: AppColors.textSecondary,
+                    decoration: TextDecoration.underline)),
+          ),
+        ),
+      ],
+    ];
+  }
 
   Widget _errorBox(String msg) => Container(
         margin: const EdgeInsets.only(bottom: 12),
@@ -369,9 +490,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         ]),
       );
 
-  /// Connexion e-mail pour les comptes créés avant le passage au
-  /// téléphone. Une fois connecté, l'utilisateur est invité à associer
-  /// son numéro (écran Mon compte).
+  /// Connexion e-mail pour les comptes créés avant le passage au téléphone.
   Future<void> _openEmailLogin() async {
     final ok = await showModalBottomSheet<bool>(
       context: context,

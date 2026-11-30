@@ -1,0 +1,97 @@
+rules_version = '2';
+
+// Règles de sécurité Firestore — Tic-Tac.
+// À coller dans : Console Firebase > Firestore Database > Règles > Publier.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Champs qu'un utilisateur ne peut jamais modifier sur son propre profil.
+    function userProtectedFields() {
+      return ['role', 'initial_admin', 'is_verified', 'is_certified',
+              'certified_at', 'promoted_by', 'promoted_at'];
+    }
+
+    // Champs d'une annonce réservés aux administrateurs.
+    function adProtectedFields() {
+      return ['user_id', 'is_top_ad', 'is_verified', 'payment_approved_at'];
+    }
+
+    // ─── Utilisateurs ─────────────────────────────────────────
+    match /users/{uid} {
+      // Profil vendeur public (nom, téléphone, certification).
+      allow get: if true;
+      // Recherche / comptage des comptes : administrateurs uniquement.
+      allow list: if isAdmin();
+
+      // Création de son propre profil, toujours en simple utilisateur.
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.get('role', 'user') == 'user'
+        && request.resource.data.get('is_certified', false) == false
+        && request.resource.data.get('initial_admin', false) == false;
+
+      // Mise à jour de son propre profil, sans toucher aux champs protégés
+      // ni se déclarer certifié.
+      allow update: if signedIn() && request.auth.uid == uid
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(userProtectedFields())
+        && request.resource.data.get('certification_status', 'none')
+              in ['none', 'pending', 'reviewing'];
+
+      // Administrateurs : gestion complète, sauf rétrograder l'admin principal.
+      allow update: if isAdmin()
+        && !(resource.data.get('initial_admin', false) == true
+             && request.resource.data.get('role', 'user') != 'admin');
+
+      allow delete: if false;
+    }
+
+    // ─── Annonces ─────────────────────────────────────────────
+    match /ads/{adId} {
+      allow read: if true;
+
+      // Publication par l'utilisateur connecté, pour lui-même uniquement.
+      allow create: if signedIn()
+        && request.resource.data.user_id == request.auth.uid
+        && request.resource.data.get('is_top_ad', false) == false
+        && request.resource.data.get('payment_status', 'free') in ['free', 'pending'];
+
+      // Le propriétaire modifie / renouvelle son annonce et déclare son
+      // paiement, sans pouvoir valider lui-même un paiement ni se mettre
+      // en vedette.
+      allow update: if signedIn()
+        && resource.data.user_id == request.auth.uid
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(adProtectedFields())
+        && (request.resource.data.get('payment_status', 'free')
+              == resource.data.get('payment_status', 'free')
+            || request.resource.data.get('payment_status', 'free')
+              in ['pending', 'reviewing']);
+
+      allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
+
+      // Administrateurs : gestion complète.
+      allow update, delete: if isAdmin();
+    }
+
+    // ─── Paramètres de l'application ──────────────────────────
+    match /settings/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // ─── Publicités de l'accueil ──────────────────────────────
+    match /promotions/{promoId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+  }
+}

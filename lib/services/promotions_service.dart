@@ -126,10 +126,16 @@ class PromotionsService {
         await _col.doc(p.id).set(p.toMap(), SetOptions(merge: true));
       }
       return null;
+    } on FirebaseException catch (e) {
+      if (kDebugMode) debugPrint('PromotionsService.save error: $e');
+      if (e.code == 'permission-denied') {
+        return 'Accès refusé par Firestore : publiez les règles de la '
+            'collection « promotions » (voir firestore.rules).';
+      }
+      return 'Impossible d\'enregistrer la publicité (${e.code}).';
     } catch (e) {
       if (kDebugMode) debugPrint('PromotionsService.save error: $e');
-      return 'Impossible d\'enregistrer la publicité. '
-          'Vérifiez les règles Firestore de la collection « promotions ».';
+      return 'Impossible d\'enregistrer la publicité. Réessayez.';
     }
   }
 

@@ -100,7 +100,11 @@ class AuthService {
     try {
       if (kIsWeb) {
         if (_webConfirmation == null) return 'Demandez un nouveau code.';
-        await _webConfirmation!.confirm(smsCode);
+        if (link) {
+          await _webConfirmation!.confirm(smsCode);
+        } else {
+          _lastCred = await _webConfirmation!.confirm(smsCode);
+        }
       } else {
         if (_verificationId == null) return 'Demandez un nouveau code.';
         final cred = PhoneAuthProvider.credential(
@@ -122,7 +126,98 @@ class AuthService {
       await _auth.currentUser!.linkWithCredential(cred);
       await _savePhoneOnProfile();
     } else {
-      await _auth.signInWithCredential(cred);
+      _lastCred = await _auth.signInWithCredential(cred);
+    }
+  }
+
+  /// Résultat de la dernière connexion par code SMS.
+  UserCredential? _lastCred;
+
+  /// Vrai si le dernier code SMS a créé un nouveau compte Firebase.
+  bool get _lastWasNewUser => _lastCred?.additionalUserInfo?.isNewUser ?? false;
+
+  bool get _hasPassword =>
+      _auth.currentUser?.providerData.any((p) => p.providerId == 'password') ??
+      false;
+
+  /// Identifiant technique associé au mot de passe : le numéro sert
+  /// d'identifiant, aucun e-mail n'est envoyé à cette adresse.
+  static String phoneLoginId(String rawPhone) {
+    final digits = normalizePhone(rawPhone).replaceAll(RegExp(r'\D'), '');
+    return '$digits@tel.tictac.app';
+  }
+
+  /// Connexion avec numéro de téléphone + mot de passe (sans SMS).
+  Future<String?> signInWithPhonePassword(
+      String rawPhone, String password) async {
+    if (password.isEmpty) return 'Entrez votre mot de passe.';
+    try {
+      await _auth.signInWithEmailAndPassword(
+          email: phoneLoginId(rawPhone), password: password);
+      return null;
+    } on FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'invalid-credential':
+        case 'wrong-password':
+        case 'user-not-found':
+        case 'invalid-email':
+          return 'Numéro ou mot de passe incorrect.';
+        default:
+          return _frMessage(e.code);
+      }
+    } catch (_) {
+      return 'Erreur de connexion. Vérifiez votre réseau.';
+    }
+  }
+
+  /// Fin de l'inscription, après vérification du numéro par SMS :
+  /// associe le mot de passe au compte et crée le profil.
+  Future<String?> finishSignup(String name, String password) async {
+    final user = _auth.currentUser;
+    if (user == null) return 'Session expirée. Recommencez.';
+    if (!_lastWasNewUser && _hasPassword) {
+      await signOut();
+      return 'Un compte existe déjà avec ce numéro. Connectez-vous.';
+    }
+    try {
+      if (!_hasPassword) {
+        await user.linkWithCredential(EmailAuthProvider.credential(
+            email: phoneLoginId(user.phoneNumber ?? ''), password: password));
+      }
+      return await completeProfile(name);
+    } on FirebaseAuthException catch (e) {
+      return _frMessage(e.code);
+    } catch (_) {
+      return "Erreur lors de la création du compte. Réessayez.";
+    }
+  }
+
+  /// Fin de « Mot de passe oublié », après vérification par SMS :
+  /// enregistre le nouveau mot de passe.
+  Future<String?> finishPasswordReset(String newPassword) async {
+    final user = _auth.currentUser;
+    if (user == null) return 'Session expirée. Recommencez.';
+    if (_lastWasNewUser) {
+      // Le code SMS a créé un compte vide : aucun compte n'existait.
+      try {
+        await user.delete();
+      } catch (_) {}
+      await signOut();
+      return 'Aucun compte associé à ce numéro. Créez un compte.';
+    }
+    try {
+      if (_hasPassword) {
+        await user.updatePassword(newPassword);
+      } else {
+        await user.linkWithCredential(EmailAuthProvider.credential(
+            email: phoneLoginId(user.phoneNumber ?? ''),
+            password: newPassword));
+      }
+      return null;
+    } on FirebaseAuthException catch (e) {
+      return _frMessage(e.code);
+    } catch (_) {
+      return 'Impossible de changer le mot de passe. Réessayez.';
     }
   }
 
@@ -163,8 +258,7 @@ class AuthService {
     if (name.trim().length < 2) return 'Entrez votre nom complet.';
     try {
       await user.updateDisplayName(name.trim());
-      final ref =
-          FirebaseFirestore.instance.collection('users').doc(user.uid);
+      final ref = FirebaseFirestore.instance.collection('users').doc(user.uid);
       final existing = await ref.get();
       await ref.set({
         'name': name.trim(),
@@ -183,8 +277,7 @@ class AuthService {
   }
 
   /// Vrai si un numéro de téléphone est associé au compte connecté.
-  bool get hasPhoneLogin =>
-      (_auth.currentUser?.phoneNumber ?? '').isNotEmpty;
+  bool get hasPhoneLogin => (_auth.currentUser?.phoneNumber ?? '').isNotEmpty;
 
   /// Connexion e-mail / mot de passe — conservée uniquement pour les
   /// anciens comptes, le temps qu'ils associent leur numéro.
@@ -243,6 +336,7 @@ class AuthService {
   Future<void> signOut() {
     _verificationId = null;
     _webConfirmation = null;
+    _lastCred = null;
     autoVerified.value = false;
     clearAdminCache();
     NotificationsService.instance.stopWatching();
@@ -307,9 +401,16 @@ class AuthService {
       case 'too-many-requests':
         return 'Trop de tentatives. Réessayez plus tard.';
       case 'email-already-in-use':
-        return 'Un compte existe déjà avec cet email.';
+        return 'Un compte existe déjà avec ce numéro (ou cet e-mail).';
       case 'weak-password':
         return 'Mot de passe trop faible (6 caractères min).';
+      case 'operation-not-allowed':
+        return "Ce mode de connexion n'est pas activé dans Firebase "
+            "(Authentication > Sign-in method).";
+      case 'billing-not-enabled':
+        return "L'envoi de SMS nécessite le forfait Blaze de Firebase.";
+      case 'requires-recent-login':
+        return 'Session expirée. Recommencez la vérification par SMS.';
       case 'network-request-failed':
         return 'Problème de connexion internet.';
       case 'invalid-phone-number':
