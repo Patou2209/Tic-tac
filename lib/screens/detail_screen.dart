@@ -1,12 +1,13 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../services/favorites_service.dart';
+import '../services/settings_service.dart';
 import '../widgets/ad_image.dart';
+import '../widgets/safety_tips.dart';
 import 'seller_profile_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
@@ -57,15 +58,6 @@ List<String> _buildPhotoUrls(AdModel ad) {
     if (url != ad.imageUrl && all.length < 4) all.add(url);
   }
   return all;
-}
-
-// ─── Annonces similaires (repli local) ──────────────────────────────────────────
-List<AdModel> _similarAdsLocal(AdModel ad) {
-  final all = [...sampleFeaturedAds, ...sampleRecentAds];
-  return all
-      .where((a) => a.id != ad.id && a.category == ad.category)
-      .take(6)
-      .toList();
 }
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -168,7 +160,7 @@ class _DetailScreenState extends State<DetailScreen> {
       final sims = await AdsService.instance.fetchSimilar(widget.ad);
       if (mounted) setState(() => _similar = sims);
     } catch (_) {
-      if (mounted) setState(() => _similar = _similarAdsLocal(widget.ad));
+      if (mounted) setState(() => _similar = []);
     }
   }
 
@@ -1069,7 +1061,7 @@ class _DetailScreenState extends State<DetailScreen> {
               )),
           const SizedBox(height: 4),
           GestureDetector(
-            onTap: () {},
+            onTap: () => showSafetyTips(context),
             child: const Row(
               children: [
                 Text(
@@ -1350,30 +1342,52 @@ class _DetailScreenState extends State<DetailScreen> {
     }
   }
 
-  void _share() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Row(
-          children: [
-            Icon(Icons.share_outlined, color: Colors.white, size: 18),
-            SizedBox(width: 8),
-            Text('Lien copié dans le presse-papier'),
-          ],
-        ),
-        backgroundColor: AppColors.textPrimary,
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        margin: const EdgeInsets.all(12),
-        action: SnackBarAction(
-          label: 'OK',
-          textColor: AppColors.accentOrange,
-          onPressed: () {},
-        ),
-      ),
-    );
-    Clipboard.setData(
-      ClipboardData(text: 'https://tictac.cd/annonce/${widget.ad.id}'),
-    );
+  /// Partage l'annonce via WhatsApp (canal n°1 en RDC).
+  Future<void> _share() async {
+    final ad = widget.ad;
+    final text = Uri.encodeComponent(
+        '${ad.title} — ${ad.priceDisplay}\n📍 ${ad.location}\n\n'
+        'Vu sur Tic-Tac, la marketplace 100% congolaise. '
+        'Téléchargez l\'application pour voir l\'annonce !');
+    try {
+      await launchUrl(Uri.parse('https://wa.me/?text=$text'),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d\'ouvrir le partage.')),
+        );
+      }
+    }
+  }
+
+  /// Signale l'annonce à l'équipe Tic-Tac (WhatsApp de contact
+  /// configuré par l'admin), avec la référence de l'annonce.
+  Future<void> _reportAd() async {
+    final settings = await SettingsService.instance.fetch();
+    final digits =
+        settings.contactWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
+    if (!mounted) return;
+    if (digits.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Le signalement est momentanément indisponible.'),
+      ));
+      return;
+    }
+    final ad = widget.ad;
+    final text = Uri.encodeComponent(
+        'Bonjour Tic-Tac, je souhaite signaler l\'annonce « ${ad.title} » '
+        '(réf. ${ad.id}, vendeur : ${ad.sellerName}). Motif : ');
+    try {
+      await launchUrl(Uri.parse('https://wa.me/$digits?text=$text'),
+          mode: LaunchMode.externalApplication);
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d\'ouvrir WhatsApp.')),
+        );
+      }
+    }
   }
 
   void _showReportSheet() {
@@ -1412,24 +1426,23 @@ class _DetailScreenState extends State<DetailScreen> {
                   label: 'Signaler cette annonce',
                   onTap: () {
                     Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                          content: Text(
-                              'Signalement envoyé. Merci de votre vigilance.')),
-                    );
+                    _reportAd();
                   },
                 ),
                 _SheetOption(
-                  icon: Icons.block_outlined,
-                  label: 'Bloquer ce vendeur',
-                  onTap: () => Navigator.pop(context),
-                ),
-                _SheetOption(
-                  icon: Icons.copy_outlined,
-                  label: 'Copier le lien',
+                  icon: Icons.share_outlined,
+                  label: 'Partager sur WhatsApp',
                   onTap: () {
                     Navigator.pop(context);
                     _share();
+                  },
+                ),
+                _SheetOption(
+                  icon: Icons.security_outlined,
+                  label: 'Conseils de sécurité',
+                  onTap: () {
+                    Navigator.pop(context);
+                    showSafetyTips(context);
                   },
                 ),
               ],

@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../models/ad_model.dart';
-import '../theme/app_theme.dart';
 
 class CategoryGrid extends StatelessWidget {
   final List<CategoryModel> categories;
@@ -73,84 +72,6 @@ class _CategoryItem extends StatelessWidget {
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ───────────────────────────────────────────
-// Horizontal scrollable category chips
-// ───────────────────────────────────────────
-class CategoryChips extends StatefulWidget {
-  const CategoryChips({super.key});
-
-  @override
-  State<CategoryChips> createState() => _CategoryChipsState();
-}
-
-class _CategoryChipsState extends State<CategoryChips> {
-  int _selected = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      height: 40,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        itemCount: sampleCategories.length + 1,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (context, index) {
-          if (index == 0) {
-            return _buildChip('Tout', 0, Icons.dashboard_outlined);
-          }
-          final cat = sampleCategories[index - 1];
-          return _buildChip(cat.name, index, cat.icon);
-        },
-      ),
-    );
-  }
-
-  Widget _buildChip(String label, int index, IconData icon) {
-    final isSelected = _selected == index;
-    return GestureDetector(
-      onTap: () => setState(() => _selected = index),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-        decoration: BoxDecoration(
-          color: isSelected ? AppColors.primaryGreen : Colors.white,
-          borderRadius: BorderRadius.circular(20),
-          border: Border.all(
-            color: isSelected ? AppColors.primaryGreen : AppColors.divider,
-          ),
-          boxShadow: isSelected
-              ? [BoxShadow(
-                  color: AppColors.primaryGreen.withValues(alpha: 0.25),
-                  blurRadius: 6,
-                  offset: const Offset(0, 2),
-                )]
-              : [],
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              icon,
-              size: 14,
-              color: isSelected ? Colors.white : AppColors.primaryGreen,
-            ),
-            const SizedBox(width: 5),
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: isSelected ? Colors.white : AppColors.textPrimary,
               ),
             ),
           ],

@@ -9,11 +9,13 @@ import '../services/certification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
 import 'admin_notifications_screen.dart';
+import 'admin_promotions_tab.dart';
 import 'detail_screen.dart';
 
 /// Dashboard administrateur :
 /// - Vue de toutes les annonces par catégorie (+ retrait / suppression)
 /// - Validation des paiements Mobile Money
+/// - Publicités affichées sur l'accueil
 /// - Paramètres (prix d'une annonce, quota gratuit, numéros de paiement)
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -38,7 +40,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
     NotificationsService.instance.addListener(_onNotif);
     NotificationsService.instance.startWatching();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
@@ -105,6 +107,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         ],
         bottom: TabBar(
           controller: _tabs,
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
           indicatorColor: Colors.white,
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
@@ -138,6 +142,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ],
               ),
             ),
+            const Tab(text: 'Publicités'),
             const Tab(text: 'Admins'),
             const Tab(text: 'Paramètres'),
           ],
@@ -153,6 +158,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     children: [
                       _adsTab(),
                       _paymentsTab(),
+                      const AdminPromotionsTab(),
                       const AdminManagementTab(),
                       AdminSettingsTab(onSaved: _load),
                     ],
@@ -474,6 +480,21 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               color: AppColors.textSecondary),
           onSelected: (v) => _adminAction(ad, v),
           itemBuilder: (_) => [
+            PopupMenuItem(
+              value: ad.isTopAd ? 'unfeature' : 'feature',
+              child: Row(children: [
+                Icon(
+                    ad.isTopAd
+                        ? Icons.star_border_rounded
+                        : Icons.star_rounded,
+                    size: 18,
+                    color: AppColors.badgeTopAd),
+                const SizedBox(width: 8),
+                Text(ad.isTopAd
+                    ? 'Retirer de la vedette'
+                    : 'Mettre en vedette'),
+              ]),
+            ),
             if (ad.isExpired)
               const PopupMenuItem(
                 value: 'renew',
@@ -521,7 +542,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
 
   Future<void> _adminAction(AdModel ad, String action) async {
     String? err;
-    if (action == 'remove') {
+    if (action == 'feature' || action == 'unfeature') {
+      err = await AdsService.instance.setFeatured(ad.id, action == 'feature');
+      _snack(
+          err ??
+              (action == 'feature'
+                  ? 'Annonce mise en vedette sur l\'accueil.'
+                  : 'Annonce retirée de la vedette.'),
+          err == null);
+    } else if (action == 'remove') {
       err = await AdsService.instance.adminRemoveAd(ad.id);
       _snack(err ?? 'Annonce retirée de la plateforme.', err == null);
     } else if (action == 'restore') {
@@ -968,6 +997,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
   final _priceFcCtrl = TextEditingController();
   final _priceUsdCtrl = TextEditingController();
   final _quotaCtrl = TextEditingController();
+  final _welcomeCtrl = TextEditingController();
+  final _periodCtrl = TextEditingController();
   final _mpesaCtrl = TextEditingController();
   final _orangeCtrl = TextEditingController();
   final _airtelCtrl = TextEditingController();
@@ -994,6 +1025,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
         ? s.adPriceUsd.toInt().toString()
         : s.adPriceUsd.toString();
     _quotaCtrl.text = s.freeAdsPerMonth.toString();
+    _welcomeCtrl.text = s.welcomeFreeAds.toString();
+    _periodCtrl.text = s.freeAdsPeriodDays.toString();
     _mpesaCtrl.text = s.mpesaNumber;
     _orangeCtrl.text = s.orangeNumber;
     _airtelCtrl.text = s.airtelNumber;
@@ -1013,6 +1046,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     _priceFcCtrl.dispose();
     _priceUsdCtrl.dispose();
     _quotaCtrl.dispose();
+    _welcomeCtrl.dispose();
+    _periodCtrl.dispose();
     _mpesaCtrl.dispose();
     _orangeCtrl.dispose();
     _airtelCtrl.dispose();
@@ -1025,20 +1060,43 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
   }
 
   Future<void> _save() async {
+    int? posInt(TextEditingController c, {int min = 0}) {
+      final v = int.tryParse(c.text.trim());
+      return (v == null || v < min) ? null : v;
+    }
+
+    final validity = posInt(_validityCtrl, min: 1);
+    final period = posInt(_periodCtrl, min: 1);
+    final quota = posInt(_quotaCtrl);
+    final welcome = posInt(_welcomeCtrl);
+    if (validity == null || period == null || quota == null || welcome == null) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Vérifiez les nombres saisis : durée et période '
+            '≥ 1 jour, quotas ≥ 0.'),
+        backgroundColor: Colors.red,
+      ));
+      return;
+    }
     setState(() => _busy = true);
+    // Valeurs gérées dans d'autres onglets (Publicités) : conservées.
+    final current = await SettingsService.instance.fetch(forceRefresh: true);
     final settings = AppSettings(
       adPriceFc: double.tryParse(_priceFcCtrl.text.trim()) ?? 5000,
       adPriceUsd: double.tryParse(_priceUsdCtrl.text.trim()) ?? 2,
-      freeAdsPerMonth: int.tryParse(_quotaCtrl.text.trim()) ?? 2,
+      freeAdsPerMonth: quota,
+      welcomeFreeAds: welcome,
+      freeAdsPeriodDays: period,
       mpesaNumber: _mpesaCtrl.text.trim(),
       orangeNumber: _orangeCtrl.text.trim(),
       airtelNumber: _airtelCtrl.text.trim(),
       certPriceFc: double.tryParse(_certFcCtrl.text.trim()) ?? 25000,
       certPriceUsd: double.tryParse(_certUsdCtrl.text.trim()) ?? 10,
-      adValidityDays: int.tryParse(_validityCtrl.text.trim()) ?? 30,
+      adValidityDays: validity,
       contactWhatsapp: _contactWaCtrl.text.trim(),
       contactAddress: _contactAddrCtrl.text.trim(),
       promoFreeAds: _promoFreeAds,
+      promotionsEnabled: current.promotionsEnabled,
+      promotionsRotationSeconds: current.promotionsRotationSeconds,
     );
     final err = await SettingsService.instance.save(settings);
     if (!mounted) return;
@@ -1073,11 +1131,40 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
             ],
           ),
           const SizedBox(height: 12),
-          _field(_quotaCtrl, 'Annonces gratuites par mois / utilisateur',
-              Icons.card_giftcard_rounded, TextInputType.number),
-          const SizedBox(height: 12),
           _field(_validityCtrl, 'Durée de validité d\'une annonce (jours)',
               Icons.timer_outlined, TextInputType.number),
+          const SizedBox(height: 4),
+          const Text(
+            'S\'applique aux nouvelles annonces et aux renouvellements '
+            '(30 jours par défaut).',
+            style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 20),
+          const Text('Annonces gratuites',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'À la création du compte, l\'utilisateur reçoit des annonces '
+            'offertes. Ensuite, à chaque nouvelle période (comptée depuis '
+            'son inscription), il reçoit un nouveau quota gratuit. '
+            'Les annonces non utilisées ne sont pas reportées.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          _field(_welcomeCtrl, 'Annonces offertes à la création du compte',
+              Icons.celebration_rounded, TextInputType.number),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              Expanded(
+                  child: _field(_quotaCtrl, 'Gratuites / période',
+                      Icons.card_giftcard_rounded, TextInputType.number)),
+              const SizedBox(width: 10),
+              Expanded(
+                  child: _field(_periodCtrl, 'Période (jours)',
+                      Icons.event_repeat_rounded, TextInputType.number)),
+            ],
+          ),
           const SizedBox(height: 12),
           Container(
             decoration: BoxDecoration(
@@ -1381,9 +1468,10 @@ class _AdminManagementTabState extends State<AdminManagementTab> {
             ],
           ],
         ),
-        subtitle: Text('$email${phone.isNotEmpty ? '\n$phone' : ''}',
+        subtitle: Text(
+            [phone, email].where((v) => v.isNotEmpty).join('\n'),
             style: const TextStyle(fontSize: 11.5)),
-        isThreeLine: phone.isNotEmpty,
+        isThreeLine: phone.isNotEmpty && email.isNotEmpty,
         trailing: PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert_rounded,
               color: AppColors.textSecondary),
@@ -1490,11 +1578,8 @@ class _AdminFormSheet extends StatefulWidget {
 
 class _AdminFormSheetState extends State<_AdminFormSheet> {
   final _nameCtrl = TextEditingController();
-  final _emailCtrl = TextEditingController();
   final _phoneCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
   bool _busy = false;
-  bool _obscure = true;
 
   bool get _isEdit => widget.existing != null;
 
@@ -1503,7 +1588,6 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
     super.initState();
     if (_isEdit) {
       _nameCtrl.text = (widget.existing!['name'] as String?) ?? '';
-      _emailCtrl.text = (widget.existing!['email'] as String?) ?? '';
       _phoneCtrl.text = (widget.existing!['phone'] as String?) ?? '';
     }
   }
@@ -1511,26 +1595,18 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
   @override
   void dispose() {
     _nameCtrl.dispose();
-    _emailCtrl.dispose();
     _phoneCtrl.dispose();
-    _passCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     final name = _nameCtrl.text.trim();
-    final email = _emailCtrl.text.trim();
-    final pass = _passCtrl.text;
-    if (name.isEmpty) {
+    if (_isEdit && name.isEmpty) {
       _err('Entrez le nom de l\'administrateur.');
       return;
     }
-    if (!_isEdit && (email.isEmpty || !email.contains('@'))) {
-      _err('Entrez un email valide.');
-      return;
-    }
-    if (!_isEdit && pass.length < 6) {
-      _err('Mot de passe : 6 caractères minimum.');
+    if (!_isEdit && _phoneCtrl.text.trim().isEmpty) {
+      _err('Entrez le numéro de téléphone du compte.');
       return;
     }
     setState(() => _busy = true);
@@ -1542,12 +1618,7 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
         phone: _phoneCtrl.text,
       );
     } else {
-      error = await AdminService.instance.createAdmin(
-        name: name,
-        email: email,
-        phone: _phoneCtrl.text,
-        password: pass,
-      );
+      error = await AdminService.instance.promoteByPhone(_phoneCtrl.text);
     }
     if (!mounted) return;
     setState(() => _busy = false);
@@ -1560,7 +1631,7 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(_isEdit
           ? 'Administrateur modifié.'
-          : 'Administrateur créé avec succès !'),
+          : 'Administrateur ajouté avec succès !'),
       backgroundColor: AppColors.primaryGreen,
     ));
   }
@@ -1607,42 +1678,23 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
             Text(
                 _isEdit
                     ? 'Modifiez le nom ou le téléphone.'
-                    : 'Un compte avec tous les droits d\'administration '
-                        'sera créé.',
+                    : 'Entrez le numéro de téléphone d\'un compte existant : '
+                        'il recevra tous les droits d\'administration. La '
+                        'personne doit s\'être connectée au moins une fois.',
                 style: const TextStyle(
                     fontSize: 12.5, color: AppColors.textSecondary)),
             const SizedBox(height: 16),
-            _input(_nameCtrl, 'Nom complet', Icons.person_outline_rounded),
-            const SizedBox(height: 12),
-            if (!_isEdit) ...[
-              _input(_emailCtrl, 'Email', Icons.email_outlined,
-                  type: TextInputType.emailAddress),
+            if (_isEdit) ...[
+              _input(_nameCtrl, 'Nom complet', Icons.person_outline_rounded),
               const SizedBox(height: 12),
             ],
-            _input(_phoneCtrl, 'Téléphone (optionnel)',
+            _input(
+                _phoneCtrl,
+                _isEdit
+                    ? 'Téléphone de contact'
+                    : 'Numéro de téléphone (ex : 0812345678)',
                 Icons.phone_outlined,
                 type: TextInputType.phone),
-            if (!_isEdit) ...[
-              const SizedBox(height: 12),
-              TextField(
-                controller: _passCtrl,
-                obscureText: _obscure,
-                decoration: InputDecoration(
-                  labelText: 'Mot de passe (6 caractères min)',
-                  prefixIcon: const Icon(Icons.lock_outline_rounded, size: 20),
-                  suffixIcon: IconButton(
-                    icon: Icon(
-                        _obscure
-                            ? Icons.visibility_outlined
-                            : Icons.visibility_off_outlined,
-                        size: 20),
-                    onPressed: () => setState(() => _obscure = !_obscure),
-                  ),
-                  border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-              ),
-            ],
             const SizedBox(height: 18),
             SizedBox(
               width: double.infinity,
@@ -1661,7 +1713,7 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
                         height: 20,
                         child: CircularProgressIndicator(
                             strokeWidth: 2, color: Colors.white))
-                    : Text(_isEdit ? 'Enregistrer' : 'Créer l\'administrateur',
+                    : Text(_isEdit ? 'Enregistrer' : 'Ajouter l\'administrateur',
                         style: const TextStyle(
                             fontSize: 15, fontWeight: FontWeight.w800)),
               ),

@@ -2,101 +2,11 @@ import 'package:flutter/material.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
+import '../services/auth_service.dart';
+import '../services/favorites_service.dart';
 import '../widgets/ad_card.dart';
 import '../widgets/ad_image.dart';
 import 'detail_screen.dart';
-
-// ─── Extended sample data for listing (repli local) ─────────────────────────────
-final List<AdModel> allAds = [
-  ...sampleFeaturedAds,
-  ...sampleRecentAds,
-  AdModel(
-    id: 'l1',
-    title: 'Honda CRV 2019 — Automatique, 4x4',
-    price: 28000000,
-    location: 'Kinshasa, Ngaliema',
-    timeAgo: 'il y a 1h',
-    imageUrl: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=500&q=80',
-    category: 'Véhicules',
-    isVerified: true,
-    sellerName: 'Auto-Congo Import',
-  ),
-  AdModel(
-    id: 'l2',
-    title: 'Appartement 3 pièces à louer — Gombe',
-    price: 800000,
-    location: 'Kinshasa, Gombe',
-    timeAgo: 'il y a 2h',
-    imageUrl: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=500&q=80',
-    category: 'Immobilier',
-    isAvailableOnline: true,
-    sellerName: 'Immo Elite',
-  ),
-  AdModel(
-    id: 'l3',
-    title: 'Climatiseur Samsung 12000 BTU — Neuf',
-    price: 950000,
-    location: 'Kinshasa, Limete',
-    timeAgo: 'il y a 4h',
-    imageUrl: 'https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=500&q=80',
-    category: 'Électronique',
-    isUrgent: true,
-    sellerName: 'Cool Tech KIN',
-  ),
-  AdModel(
-    id: 'l4',
-    title: 'Terrain 1000 m² — Ngaliema, titre foncier',
-    price: 120000000,
-    location: 'Kinshasa, Ngaliema',
-    timeAgo: 'il y a 6h',
-    imageUrl: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=500&q=80',
-    category: 'Immobilier',
-    isTopAd: true,
-    isVerified: true,
-    sellerName: 'Foncier Congo',
-  ),
-  AdModel(
-    id: 'l5',
-    title: 'Plombier expérimenté — Kinshasa',
-    isNegotiable: true,
-    location: 'Kinshasa, tous quartiers',
-    timeAgo: 'il y a 8h',
-    imageUrl: 'https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=500&q=80',
-    category: 'Services',
-    sellerName: 'Jean-Baptiste K.',
-  ),
-  AdModel(
-    id: 'l6',
-    title: 'Réfrigérateur LG 350L — Double porte',
-    price: 1200000,
-    location: 'Lubumbashi, Centre',
-    timeAgo: 'il y a 3h',
-    imageUrl: 'https://images.unsplash.com/photo-1584568694244-14fbdf83bd30?w=500&q=80',
-    category: 'Maison & Jardin',
-    sellerName: 'Electro Katanga',
-  ),
-  AdModel(
-    id: 'l7',
-    title: 'Costume 3 pièces homme — Taille 52',
-    price: 120000,
-    location: 'Kinshasa, Kasa-Vubu',
-    timeAgo: 'il y a 5h',
-    imageUrl: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=500&q=80',
-    category: 'Mode',
-    sellerName: 'Patrick M.',
-  ),
-  AdModel(
-    id: 'l8',
-    title: 'Vélo électrique — 250W, peu utilisé',
-    price: 1800000,
-    location: 'Goma, Centre',
-    timeAgo: 'il y a 7h',
-    imageUrl: 'https://images.unsplash.com/photo-1571068316344-75bc76f77890?w=500&q=80',
-    category: 'Sports & Loisirs',
-    isUrgent: true,
-    sellerName: 'Vélo Goma Shop',
-  ),
-];
 
 // ═══════════════════════════════════════════════════════════════════════════════
 //  LISTING SCREEN
@@ -127,10 +37,14 @@ class _ListingScreenState extends State<ListingScreen> {
     ('price_desc', 'Prix décroissant'),
   ];
 
-  final List<String> _conditionFilters = [
-    'Neuf', 'Très bon état', 'Bon état', 'Usagé', 'Pour pièces',
-  ];
-  final List<String> _sellerFilters = ['Particulier', 'Professionnel'];
+  /// Filtres d'état : correspondent au champ `condition` des annonces
+  /// (Véhicules, Électronique, Maison & Jardin, Bureaux, Électroménager).
+  static const Map<String, String> _conditionValues = {
+    'Neuf': 'neuf',
+    'Occasion': 'occasion',
+  };
+  final List<String> _conditionFilters = _conditionValues.keys.toList();
+  String? _loadError;
 
   List<AdModel> _sourceAds = [];
   bool _isLoading = true;
@@ -148,18 +62,22 @@ class _ListingScreenState extends State<ListingScreen> {
 
   Future<void> _loadAds() async {
     try {
-      final ads = await AdsService.instance.fetchAll();
+      // Uniquement les annonces publiques (actives, non expirées, payées)
+      final ads = await AdsService.instance.fetchActive();
       if (mounted) {
         setState(() {
           _sourceAds = ads;
           _isLoading = false;
+          _loadError = null;
         });
       }
     } catch (_) {
       if (mounted) {
         setState(() {
-          _sourceAds = allAds; // repli local
+          _sourceAds = [];
           _isLoading = false;
+          _loadError =
+              'Impossible de charger les annonces. Vérifiez votre connexion.';
         });
       }
     }
@@ -190,10 +108,19 @@ class _ListingScreenState extends State<ListingScreen> {
           return false;
         }
       }
-      if (ad.price != null) {
+      // La fourchette de prix est exprimée en FC
+      if (ad.price != null && ad.currency != 'USD') {
         if (ad.price! < _priceRange.start || ad.price! > _priceRange.end) {
           return false;
         }
+      }
+      final wantedConditions = _activeFilters
+          .where(_conditionValues.containsKey)
+          .map((f) => _conditionValues[f])
+          .toSet();
+      if (wantedConditions.isNotEmpty &&
+          !wantedConditions.contains(ad.condition)) {
+        return false;
       }
       return true;
     }).toList();
@@ -228,9 +155,11 @@ class _ListingScreenState extends State<ListingScreen> {
                   ? const Center(
                       child: CircularProgressIndicator(
                           color: AppColors.primaryGreen, strokeWidth: 2.5))
-                  : ads.isEmpty
-                      ? _buildEmpty()
-                      : _buildAdsList(ads),
+                  : _loadError != null
+                      ? _buildLoadError()
+                      : ads.isEmpty
+                          ? _buildEmpty()
+                          : _buildAdsList(ads),
             ),
           ],
         ),
@@ -240,7 +169,8 @@ class _ListingScreenState extends State<ListingScreen> {
 
   // ── Top bar ────────────────────────────────────────────────────
   Widget _buildTopBar() {
-    final title = _selectedCategory ?? widget.searchQuery ?? 'Toutes les annonces';
+    final title =
+        _selectedCategory ?? widget.searchQuery ?? 'Toutes les annonces';
     return Container(
       color: AppColors.primaryGreen,
       padding: const EdgeInsets.fromLTRB(4, 6, 8, 10),
@@ -340,7 +270,8 @@ class _ListingScreenState extends State<ListingScreen> {
               child: Row(
                 children: [
                   const SizedBox(width: 10),
-                  const Icon(Icons.search, color: AppColors.textLight, size: 20),
+                  const Icon(Icons.search,
+                      color: AppColors.textLight, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
@@ -365,8 +296,8 @@ class _ListingScreenState extends State<ListingScreen> {
                       onTap: () => setState(() => _searchCtrl.clear()),
                       child: const Padding(
                         padding: EdgeInsets.symmetric(horizontal: 8),
-                        child: Icon(Icons.close, size: 18,
-                            color: AppColors.textLight),
+                        child: Icon(Icons.close,
+                            size: 18, color: AppColors.textLight),
                       ),
                     ),
                 ],
@@ -586,6 +517,34 @@ class _ListingScreenState extends State<ListingScreen> {
   }
 
   // ── Empty ───────────────────────────────────────────────────────
+  Widget _buildLoadError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.wifi_off_rounded,
+                size: 56, color: AppColors.textLight),
+            const SizedBox(height: 12),
+            Text(_loadError!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.textSecondary)),
+            const SizedBox(height: 14),
+            OutlinedButton.icon(
+              onPressed: () {
+                setState(() => _isLoading = true);
+                _loadAds();
+              },
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Réessayer'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildEmpty() {
     return Center(
       child: Column(
@@ -600,7 +559,8 @@ class _ListingScreenState extends State<ListingScreen> {
                   fontWeight: FontWeight.w700,
                   color: AppColors.textSecondary)),
           const SizedBox(height: 8),
-          const Text('Essayez des mots-clés différents\nou modifiez vos filtres',
+          const Text(
+              'Essayez des mots-clés différents\nou modifiez vos filtres',
               style: TextStyle(fontSize: 13.5, color: AppColors.textLight),
               textAlign: TextAlign.center),
           const SizedBox(height: 20),
@@ -702,7 +662,6 @@ class _ListingScreenState extends State<ListingScreen> {
         activeFilters: _activeFilters,
         priceRange: _priceRange,
         conditionFilters: _conditionFilters,
-        sellerFilters: _sellerFilters,
         onApply: (filters, range) {
           setState(() {
             _activeFilters
@@ -770,13 +729,12 @@ class _ListingScreenState extends State<ListingScreen> {
                       color: Color(cat.colorValue).withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(cat.icon,
-                        color: Color(cat.colorValue), size: 18),
+                    child:
+                        Icon(cat.icon, color: Color(cat.colorValue), size: 18),
                   ),
                   title: Text(cat.name,
                       style: TextStyle(
-                          fontWeight:
-                              sel ? FontWeight.w700 : FontWeight.w500,
+                          fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
                           color: sel
                               ? AppColors.primaryGreen
                               : AppColors.textPrimary,
@@ -812,7 +770,23 @@ class _ListAdCard extends StatefulWidget {
 }
 
 class _ListAdCardState extends State<_ListAdCard> {
-  bool _fav = false;
+  bool get _fav => FavoritesService.instance.isFavorite(widget.ad.id);
+
+  @override
+  void initState() {
+    super.initState();
+    FavoritesService.instance.addListener(_onFav);
+  }
+
+  @override
+  void dispose() {
+    FavoritesService.instance.removeListener(_onFav);
+    super.dispose();
+  }
+
+  void _onFav() {
+    if (mounted) setState(() {});
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -845,8 +819,8 @@ class _ListAdCardState extends State<_ListAdCard> {
                   top: 0,
                   left: 0,
                   child: Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 6, vertical: 3),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
                     decoration: const BoxDecoration(
                       color: AppColors.badgeUrgent,
                       borderRadius:
@@ -887,16 +861,18 @@ class _ListAdCardState extends State<_ListAdCard> {
                         ),
                       ),
                       const SizedBox(width: 6),
-                      GestureDetector(
-                        onTap: () => setState(() => _fav = !_fav),
-                        child: Icon(
-                          _fav
-                              ? Icons.favorite_rounded
-                              : Icons.favorite_border_rounded,
-                          color: _fav ? Colors.red : AppColors.textLight,
-                          size: 20,
+                      if (!AuthService.instance.isAdminSync)
+                        GestureDetector(
+                          onTap: () =>
+                              FavoritesService.instance.toggle(widget.ad.id),
+                          child: Icon(
+                            _fav
+                                ? Icons.favorite_rounded
+                                : Icons.favorite_border_rounded,
+                            color: _fav ? Colors.red : AppColors.textLight,
+                            size: 20,
+                          ),
                         ),
-                      ),
                     ],
                   ),
                   // Price
@@ -939,8 +915,7 @@ class _ListAdCardState extends State<_ListAdCard> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 5, vertical: 2),
                           decoration: BoxDecoration(
-                            color: AppColors.badgeTopAd
-                                .withValues(alpha: 0.12),
+                            color: AppColors.badgeTopAd.withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(4),
                           ),
                           child: const Text('TOP',
@@ -968,14 +943,12 @@ class _FilterSheet extends StatefulWidget {
   final Set<String> activeFilters;
   final RangeValues priceRange;
   final List<String> conditionFilters;
-  final List<String> sellerFilters;
   final void Function(Set<String>, RangeValues) onApply;
 
   const _FilterSheet({
     required this.activeFilters,
     required this.priceRange,
     required this.conditionFilters,
-    required this.sellerFilters,
     required this.onApply,
   });
 
@@ -1022,8 +995,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                           fontWeight: FontWeight.w900,
                           color: AppColors.textPrimary)),
                   TextButton(
-                    onPressed: () =>
-                        setState(() => _filters = {}),
+                    onPressed: () => setState(() => _filters = {}),
                     child: const Text('Réinitialiser',
                         style: TextStyle(
                             color: AppColors.badgeUrgent,
@@ -1096,9 +1068,8 @@ class _FilterSheetState extends State<_FilterSheet> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 14, vertical: 8),
                               decoration: BoxDecoration(
-                                color: sel
-                                    ? AppColors.primaryGreen
-                                    : Colors.white,
+                                color:
+                                    sel ? AppColors.primaryGreen : Colors.white,
                                 borderRadius: BorderRadius.circular(20),
                                 border: Border.all(
                                   color: sel
@@ -1107,46 +1078,6 @@ class _FilterSheetState extends State<_FilterSheet> {
                                 ),
                               ),
                               child: Text(c,
-                                  style: TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                      color: sel
-                                          ? Colors.white
-                                          : AppColors.textPrimary)),
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    const SizedBox(height: 20),
-                    // Seller type
-                    _FilterSection(
-                      title: 'Type de vendeur',
-                      child: Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: widget.sellerFilters.map((s) {
-                          final sel = _filters.contains(s);
-                          return GestureDetector(
-                            onTap: () => setState(() {
-                              sel ? _filters.remove(s) : _filters.add(s);
-                            }),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 14, vertical: 8),
-                              decoration: BoxDecoration(
-                                color: sel
-                                    ? AppColors.primaryGreen
-                                    : Colors.white,
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: sel
-                                      ? AppColors.primaryGreen
-                                      : AppColors.divider,
-                                ),
-                              ),
-                              child: Text(s,
                                   style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
@@ -1199,9 +1130,9 @@ class _FilterSheetState extends State<_FilterSheet> {
   String _formatPrice(double v) {
     final i = v.toInt();
     final formatted = i.toString().replaceAllMapped(
-      RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-      (m) => '${m[1]}.',
-    );
+          RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+          (m) => '${m[1]}.',
+        );
     return '$formatted FC';
   }
 }
@@ -1291,7 +1222,9 @@ class _ToggleBtn extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
-            color: active ? Colors.white.withValues(alpha: 0.25) : Colors.transparent,
+            color: active
+                ? Colors.white.withValues(alpha: 0.25)
+                : Colors.transparent,
             borderRadius: BorderRadius.circular(8),
           ),
           child: Icon(icon, color: Colors.white, size: 20),

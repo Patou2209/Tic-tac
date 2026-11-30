@@ -49,7 +49,8 @@ class AdPayment {
   }
 }
 
-/// Durée de validité d'une annonce
+/// Durée de validité par défaut d'une annonce (repli si `expires_at`
+/// manque). La durée réelle est configurable par l'admin.
 const int kAdValidityDays = 30;
 
 class AdModel {
@@ -119,7 +120,7 @@ class AdModel {
   bool get isActive => status == AdStatus.active;
   String get statusLabel => AdStatus.label(status);
 
-  /// Annonce expirée (plus de 30 jours)
+  /// Annonce expirée (durée de validité dépassée)
   bool get isExpired => DateTime.now().isAfter(expiresAt);
 
   /// Paiement OK (gratuite ou validée par l'admin)

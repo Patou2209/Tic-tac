@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:typed_data';
+import 'package:crypto/crypto.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
+import '../services/quota_service.dart';
 import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
 import 'payment_screen.dart';
@@ -25,11 +27,17 @@ class _PostAdScreenState extends State<PostAdScreen> {
   final _descCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
 
-  static const int kMaxPhotos = 4;
-  static const int kMinPhotos = 2;
+  static const int kMaxPhotos = 3;
+  static const int kMinPhotos = 1;
 
   final ImagePicker _picker = ImagePicker();
-  final List<Uint8List> _photos = []; // photos sélectionnées (max 4)
+  final List<Uint8List> _photos = []; // photos sélectionnées (max 3)
+  final List<String> _photoHashes = []; // empreintes SHA-256 (anti-doublon)
+
+  /// Quota d'annonces gratuites (affiché avant publication).
+  FreeAdsQuota? _quota;
+
+  static String _hash(Uint8List bytes) => sha256.convert(bytes).toString();
 
   String? _category;
   String _city = kDefaultCity;
@@ -91,10 +99,16 @@ class _PostAdScreenState extends State<PostAdScreen> {
         if (p.startsWith('data:image')) {
           try {
             final b64 = p.substring(p.indexOf(',') + 1);
-            _photos.add(base64Decode(b64));
+            final bytes = base64Decode(b64);
+            _photos.add(bytes);
+            _photoHashes.add(_hash(bytes));
           } catch (_) {}
         }
       }
+    } else {
+      QuotaService.instance.status().then((q) {
+        if (mounted) setState(() => _quota = q);
+      }).catchError((_) {});
     }
   }
 
@@ -121,8 +135,15 @@ class _PostAdScreenState extends State<PostAdScreen> {
         limit: remaining,
       );
       if (files.isEmpty) return;
+      var duplicates = 0;
       for (final f in files.take(remaining)) {
         final bytes = await f.readAsBytes();
+        // Une même photo ne peut pas être ajoutée deux fois
+        final hash = _hash(bytes);
+        if (_photoHashes.contains(hash)) {
+          duplicates++;
+          continue;
+        }
         // Sécurité : limiter le poids d'une photo (Firestore max 1 Mo/doc)
         if (bytes.lengthInBytes > 220 * 1024) {
           if (mounted) {
@@ -137,6 +158,17 @@ class _PostAdScreenState extends State<PostAdScreen> {
           continue;
         }
         _photos.add(bytes);
+        _photoHashes.add(hash);
+      }
+      if (duplicates > 0 && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(duplicates == 1
+                ? 'Cette photo est déjà ajoutée : elle a été ignorée.'
+                : '$duplicates photos en double ont été ignorées.'),
+            backgroundColor: AppColors.accentOrange,
+          ),
+        );
       }
       if (mounted) setState(() => _error = null);
     } catch (e) {
@@ -148,7 +180,10 @@ class _PostAdScreenState extends State<PostAdScreen> {
   }
 
   void _removePhoto(int index) {
-    setState(() => _photos.removeAt(index));
+    setState(() {
+      _photos.removeAt(index);
+      _photoHashes.removeAt(index);
+    });
   }
 
   Future<void> _submit() async {
@@ -190,7 +225,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         _isProduct ? (int.tryParse(_quantityCtrl.text.trim()) ?? 1) : 1;
     if (_photos.length < kMinPhotos) {
       setState(() => _error =
-          'Ajoutez au moins $kMinPhotos photos de votre article (${_photos.length}/$kMinPhotos).');
+          'Ajoutez au moins une photo de votre article avant de publier.');
       return;
     }
 
@@ -204,6 +239,31 @@ class _PostAdScreenState extends State<PostAdScreen> {
         .map((b) => 'data:image/jpeg;base64,${base64Encode(b)}')
         .toList();
 
+    // Une photo ne peut servir que pour une seule annonce
+    try {
+      final reused = await AdsService.instance.isPhotoReused(
+          _photoHashes, photoUris,
+          excludeAdId: widget.editAd?.id);
+      if (reused) {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _error = 'Une de vos photos est déjà utilisée dans une autre '
+              'annonce. Chaque photo ne peut être utilisée qu\'une fois : '
+              'ajoutez des photos différentes.';
+        });
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Vérification des photos impossible. '
+            'Vérifiez votre connexion et réessayez.';
+      });
+      return;
+    }
+
     String? err;
     if (_isEdit) {
       err = await AdsService.instance.updateAd(
@@ -216,6 +276,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         category: _category!,
         location: _city,
         photos: photoUris,
+        photoHashes: List.of(_photoHashes),
         currency: _currency,
         condition: condition,
         jobType: jobType,
@@ -232,13 +293,12 @@ class _PostAdScreenState extends State<PostAdScreen> {
           'Vendeur Tic-Tac';
       final sellerPhone = (profile?['phone'] as String?) ?? '';
 
-      // ── Quota mensuel : 2 annonces gratuites, ensuite payant ──
+      // ── Quota : annonces offertes à l'inscription, puis gratuites
+      //    à chaque période de 30 jours ; au-delà, payant ──
       final settings = await SettingsService.instance.fetch();
-      final publishedThisMonth =
-          await AdsService.instance.countThisMonth(user?.uid ?? '');
+      final quota = await QuotaService.instance.status();
       // Promotion active = toutes les annonces gratuites (quota ignoré)
-      final isFreeQuota = settings.promoFreeAds ||
-          publishedThisMonth < settings.freeAdsPerMonth;
+      final isFreeQuota = quota.canPublishFree;
 
       err = await AdsService.instance.publishAd(
         title: title,
@@ -252,14 +312,21 @@ class _PostAdScreenState extends State<PostAdScreen> {
         sellerPhone: sellerPhone,
         userId: user?.uid ?? '',
         photos: photoUris,
+        photoHashes: List.of(_photoHashes),
         currency: _currency,
         paymentStatus: isFreeQuota ? AdPayment.free : AdPayment.pending,
+        promoFree: quota.promo,
         condition: condition,
         jobType: jobType,
         positionsCount: positionsCount,
         salaryMax: salaryMax,
         quantity: quantity,
       );
+
+      // Décompter l'annonce gratuite (hors promotion)
+      if (err == null && isFreeQuota && !quota.promo) {
+        await QuotaService.instance.consumeOne(quota);
+      }
 
       // Si l'annonce est payante, rediriger vers l'écran de paiement
       if (err == null && !isFreeQuota) {
@@ -278,9 +345,11 @@ class _PostAdScreenState extends State<PostAdScreen> {
               Expanded(child: Text('Annonce payante')),
             ]),
             content: Text(
-                'Vous avez déjà utilisé vos ${settings.freeAdsPerMonth} '
-                'annonces gratuites ce mois-ci. Pour mettre cette annonce '
-                'en ligne, un paiement de ${settings.priceDisplay} est requis.'),
+                'Vous avez déjà utilisé vos ${quota.allowance} annonces '
+                'gratuites de la période (renouvellement dans '
+                '${quota.daysUntilRenewal} jour${quota.daysUntilRenewal > 1 ? 's' : ''}). '
+                'Pour mettre cette annonce en ligne, un paiement de '
+                '${settings.priceDisplay} est requis.'),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(ctx),
@@ -362,6 +431,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (!_isEdit && _quota != null) _quotaBanner(_quota!),
               _label('Titre de l\'annonce *'),
               TextField(
                 controller: _titleCtrl,
@@ -522,7 +592,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
               ),
               const SizedBox(height: 10),
 
-              _label('Photos * (${_photos.length}/$kMaxPhotos — minimum $kMinPhotos)'),
+              _label('Photos * (${_photos.length}/$kMaxPhotos — 1 obligatoire)'),
               _buildPhotoGrid(),
               const SizedBox(height: 6),
               Row(children: [
@@ -539,7 +609,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
                 Expanded(
                   child: Text(
                     _photos.length < kMinPhotos
-                        ? 'Ajoutez au moins $kMinPhotos photos depuis votre galerie.'
+                        ? 'Ajoutez au moins 1 photo (jusqu\'à $kMaxPhotos). Chaque photo ne peut servir qu\'une fois.'
                         : '${_photos.length} photo${_photos.length > 1 ? 's' : ''} ajoutée${_photos.length > 1 ? 's' : ''}.',
                     style: TextStyle(
                         fontSize: 11.5,
@@ -629,6 +699,38 @@ class _PostAdScreenState extends State<PostAdScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _quotaBanner(FreeAdsQuota q) {
+    final free = q.canPublishFree;
+    final color = free ? AppColors.primaryGreen : AppColors.accentOrange;
+    final text = q.promo
+        ? 'Promotion en cours : cette annonce est gratuite.'
+        : free
+            ? 'Annonce gratuite — il vous reste ${q.remaining} annonce${q.remaining > 1 ? 's' : ''} '
+                'gratuite${q.remaining > 1 ? 's' : ''} sur ${q.allowance}'
+                '${q.isWelcome ? ' (offre de bienvenue)' : ''}.'
+            : 'Quota gratuit épuisé : cette annonce sera payante. '
+                'Nouveau quota dans ${q.daysUntilRenewal} jour${q.daysUntilRenewal > 1 ? 's' : ''}.';
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(children: [
+        Icon(free ? Icons.card_giftcard_rounded : Icons.payments_rounded,
+            size: 18, color: color),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Text(text,
+              style: TextStyle(
+                  fontSize: 12.5, color: color, fontWeight: FontWeight.w600)),
+        ),
+      ]),
     );
   }
 

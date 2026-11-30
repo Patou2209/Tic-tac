@@ -6,7 +6,15 @@ import 'package:flutter/foundation.dart';
 class AppSettings {
   final double adPriceFc;
   final double adPriceUsd;
+  /// Annonces gratuites accordées à chaque période (après la 1re).
   final int freeAdsPerMonth;
+
+  /// Annonces offertes à la création du compte (1re période).
+  final int welcomeFreeAds;
+
+  /// Durée d'une période de quota gratuit (jours), à partir de
+  /// la date de création du compte.
+  final int freeAdsPeriodDays;
   final String mpesaNumber;
   final String orangeNumber;
   final String airtelNumber;
@@ -17,10 +25,18 @@ class AppSettings {
   final String contactAddress;
   final bool promoFreeAds;
 
+  /// Affichage des publicités (bannière sponsorisée) sur l'accueil.
+  final bool promotionsEnabled;
+
+  /// Délai de défilement automatique entre deux publicités (secondes).
+  final int promotionsRotationSeconds;
+
   const AppSettings({
     this.adPriceFc = 5000,
     this.adPriceUsd = 2,
     this.freeAdsPerMonth = 2,
+    this.welcomeFreeAds = 3,
+    this.freeAdsPeriodDays = 30,
     this.mpesaNumber = '',
     this.orangeNumber = '',
     this.airtelNumber = '',
@@ -30,6 +46,8 @@ class AppSettings {
     this.contactWhatsapp = '',
     this.contactAddress = '',
     this.promoFreeAds = false,
+    this.promotionsEnabled = true,
+    this.promotionsRotationSeconds = 6,
   });
 
   factory AppSettings.fromMap(Map<String, dynamic> data) {
@@ -39,6 +57,8 @@ class AppSettings {
       adPriceFc: toD(data['ad_price_fc'], 5000),
       adPriceUsd: toD(data['ad_price_usd'], 2),
       freeAdsPerMonth: toI(data['free_ads_per_month'], 2),
+      welcomeFreeAds: toI(data['welcome_free_ads'], 3),
+      freeAdsPeriodDays: toI(data['free_ads_period_days'], 30),
       mpesaNumber: (data['mpesa_number'] as String?) ?? '',
       orangeNumber: (data['orange_number'] as String?) ?? '',
       airtelNumber: (data['airtel_number'] as String?) ?? '',
@@ -48,6 +68,9 @@ class AppSettings {
       contactWhatsapp: (data['contact_whatsapp'] as String?) ?? '',
       contactAddress: (data['contact_address'] as String?) ?? '',
       promoFreeAds: (data['promo_free_ads'] as bool?) ?? false,
+      promotionsEnabled: (data['promotions_enabled'] as bool?) ?? true,
+      promotionsRotationSeconds:
+          toI(data['promotions_rotation_seconds'], 6),
     );
   }
 
@@ -55,6 +78,8 @@ class AppSettings {
         'ad_price_fc': adPriceFc,
         'ad_price_usd': adPriceUsd,
         'free_ads_per_month': freeAdsPerMonth,
+        'welcome_free_ads': welcomeFreeAds,
+        'free_ads_period_days': freeAdsPeriodDays,
         'mpesa_number': mpesaNumber,
         'orange_number': orangeNumber,
         'airtel_number': airtelNumber,
@@ -64,6 +89,8 @@ class AppSettings {
         'contact_whatsapp': contactWhatsapp,
         'contact_address': contactAddress,
         'promo_free_ads': promoFreeAds,
+        'promotions_enabled': promotionsEnabled,
+        'promotions_rotation_seconds': promotionsRotationSeconds,
       };
 
   String get priceDisplay {

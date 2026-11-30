@@ -42,29 +42,28 @@ class AdsService {
     return all.where((a) => a.isOnline).toList();
   }
 
-  /// Nombre d'annonces publiées par l'utilisateur ce mois-ci
-  /// (pour le quota d'annonces gratuites).
-  Future<int> countThisMonth(String userId) async {
-    try {
-      final snap = await _db
-          .collection('ads')
-          .where('user_id', isEqualTo: userId)
-          .get();
-      final now = DateTime.now();
-      final firstOfMonth = DateTime(now.year, now.month, 1);
-      int count = 0;
-      for (final d in snap.docs) {
-        final ts = d.data()['created_at'];
-        if (ts is Timestamp && ts.toDate().isAfter(firstOfMonth)) count++;
-      }
-      return count;
-    } catch (e) {
-      if (kDebugMode) debugPrint('countThisMonth error: $e');
-      return 0;
-    }
+  /// Vérifie qu'aucune des photos n'est déjà utilisée par une autre
+  /// annonce. [hashes] : empreintes SHA-256 des photos, [dataUris] :
+  /// photos encodées (pour les anciennes annonces sans empreintes).
+  /// Retourne true si au moins une photo a déjà été utilisée.
+  Future<bool> isPhotoReused(List<String> hashes, List<String> dataUris,
+      {String? excludeAdId}) async {
+    if (hashes.isEmpty) return false;
+    final snap = await _db
+        .collection('ads')
+        .where('photo_hashes', arrayContainsAny: hashes)
+        .get();
+    if (snap.docs.any((d) => d.id != excludeAdId)) return true;
+    // Anciennes annonces (publiées avant les empreintes) : comparaison
+    // directe des photos déjà chargées.
+    final all = await fetchAll();
+    final wanted = dataUris.toSet();
+    return all.any((a) =>
+        a.id != excludeAdId && a.photos.any((p) => wanted.contains(p)));
   }
 
-  /// Renouvelle une annonce expirée pour 30 jours supplémentaires.
+  /// Renouvelle une annonce expirée pour la durée de validité
+  /// configurée par l'admin (30 jours par défaut).
   /// [needsPayment] : si true, l'annonce repasse en attente de paiement.
   Future<String?> renewAd(String adId, {bool needsPayment = false}) async {
     try {
@@ -135,6 +134,19 @@ class AdsService {
     } catch (e) {
       if (kDebugMode) debugPrint('rejectPayment error: $e');
       return 'Impossible de rejeter le paiement.';
+    }
+  }
+
+  /// (Admin) Met une annonce en vedette (section « Annonces en vedette »
+  /// de l'accueil) ou l'en retire.
+  Future<String?> setFeatured(String adId, bool featured) async {
+    try {
+      await _db.collection('ads').doc(adId).update({'is_top_ad': featured});
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('setFeatured error: $e');
+      return 'Impossible de modifier la mise en vedette.';
     }
   }
 
@@ -224,6 +236,7 @@ class AdsService {
     required String category,
     required String location,
     List<String> photos = const [],
+    List<String> photoHashes = const [],
     String currency = 'FC',
     String condition = '',
     String jobType = '',
@@ -233,6 +246,7 @@ class AdsService {
   }) async {
     try {
       await _db.collection('ads').doc(adId).update({
+        'photo_hashes': photoHashes,
         'title': title.trim(),
         'description': description.trim(),
         'price': price,
@@ -371,8 +385,10 @@ class AdsService {
     required String sellerPhone,
     required String userId,
     List<String> photos = const [],
+    List<String> photoHashes = const [],
     String currency = 'FC',
     String paymentStatus = AdPayment.free,
+    bool promoFree = false,
     String condition = '',
     String jobType = '',
     int positionsCount = 1,
@@ -394,7 +410,9 @@ class AdsService {
         'seller_phone': sellerPhone,
         'user_id': userId,
         'photos': photos,
+        'photo_hashes': photoHashes,
         'image_url': photos.isNotEmpty ? photos.first : '',
+        'promo_free': promoFree,
         'is_urgent': false,
         'is_top_ad': false,
         'is_verified': false,

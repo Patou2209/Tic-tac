@@ -13,7 +13,9 @@ import '../widgets/category_grid.dart';
 import 'listing_screen.dart';
 import 'detail_screen.dart';
 import 'account_screen.dart';
-import 'signup_screen.dart';
+import 'phone_login_screen.dart';
+import '../widgets/promo_banner.dart';
+import '../widgets/safety_tips.dart';
 import 'post_ad_screen.dart';
 import 'search_screen.dart';
 import 'favorites_screen.dart';
@@ -33,6 +35,11 @@ class _HomeScreenState extends State<HomeScreen> {
   final PageController _pageController = PageController();
   final ScrollController _scrollController = ScrollController();
   bool _showCompactSearch = false;
+  bool _showAllCategories = false;
+  final GlobalKey<PromoBannerState> _promoKey = GlobalKey<PromoBannerState>();
+
+  /// Nombre de catégories par ligne (une seule ligne affichée replié).
+  static const int _kCategoriesPerRow = 4;
 
   final List<_BannerData> _banners = const [
     _BannerData(
@@ -123,11 +130,9 @@ class _HomeScreenState extends State<HomeScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        // Repli : données locales d'exemple si Firestore inaccessible
-        _featuredAds = sampleFeaturedAds;
-        _recentAds = sampleRecentAds;
         _isLoadingAds = false;
-        _adsError = 'Connexion Firestore impossible — données locales affichées';
+        _adsError =
+            'Impossible de charger les annonces. Vérifiez votre connexion.';
       });
     }
   }
@@ -195,6 +200,8 @@ class _HomeScreenState extends State<HomeScreen> {
           body: RefreshIndicator(
             onRefresh: () async {
               await AdsService.instance.fetchAll(forceRefresh: true);
+              await SettingsService.instance.fetch(forceRefresh: true);
+              _promoKey.currentState?.reload();
               await _loadAds();
             },
             color: AppColors.primaryGreen,
@@ -205,8 +212,8 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 _buildHero(),
                 _buildStatsBar(),
-                _buildPromoStrip(),
                 _buildCategoriesSection(),
+                PromoBanner(key: _promoKey),
                 _buildTopAdsSection(),
                 _buildRecentHeader(),
                 _buildRecentGrid(),
@@ -246,7 +253,16 @@ class _HomeScreenState extends State<HomeScreen> {
               controller: _pageController,
               itemCount: _banners.length,
               onPageChanged: (i) => setState(() => _currentBannerIndex = i),
-              itemBuilder: (_, i) => _BannerSlide(data: _banners[i]),
+              itemBuilder: (_, i) => _BannerSlide(
+                data: _banners[i],
+                // L'admin ne publie pas : le bouton ouvre alors la recherche.
+                onAction: AuthService.instance.isAdminSync
+                    ? () => _openSearch('', '')
+                    : () => _openPostAd(context),
+                actionLabel: AuthService.instance.isAdminSync
+                    ? 'Parcourir les annonces'
+                    : 'Publier une annonce',
+              ),
             ),
           ),
           // dot indicators
@@ -329,52 +345,6 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   // ═══════════════════════════════════════════════════════════════
-  //  PROMO STRIP  (horizontal chips — rapides & humains)
-  // ═══════════════════════════════════════════════════════════════
-  Widget _buildPromoStrip() {
-    final promos = [
-      _PromoChip(Icons.bolt_outlined, 'Annonces Urgentes', AppColors.badgeUrgent),
-      _PromoChip(Icons.star_outline_rounded, 'Top Annonces', AppColors.badgeTopAd),
-    ];
-    return Container(
-      margin: const EdgeInsets.fromLTRB(0, 10, 0, 0),
-      height: 42,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        itemCount: promos.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final p = promos[i];
-          return Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            decoration: BoxDecoration(
-              color: p.color.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: p.color.withValues(alpha: 0.25)),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Icon(p.icon, size: 15, color: p.color),
-                const SizedBox(width: 6),
-                Text(
-                  p.label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                    color: p.color,
-                  ),
-                ),
-              ],
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  // ═══════════════════════════════════════════════════════════════
   //  CATEGORIES
   // ═══════════════════════════════════════════════════════════════
   Widget _buildCategoriesSection() {
@@ -405,35 +375,55 @@ class _HomeScreenState extends State<HomeScreen> {
                             color: AppColors.textLight)),
                   ],
                 ),
-                TextButton(
-                  onPressed: () {},
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                    foregroundColor: AppColors.primaryGreen,
-                    visualDensity: VisualDensity.compact,
+                if (sampleCategories.length > _kCategoriesPerRow)
+                  TextButton(
+                    onPressed: () => setState(
+                        () => _showAllCategories = !_showAllCategories),
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 10, vertical: 6),
+                      foregroundColor: AppColors.primaryGreen,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(_showAllCategories ? 'Réduire' : 'Tout voir',
+                            style: const TextStyle(
+                                fontSize: 13, fontWeight: FontWeight.w600)),
+                        const SizedBox(width: 2),
+                        AnimatedRotation(
+                          turns: _showAllCategories ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 350),
+                          curve: Curves.easeInOutCubic,
+                          child: const Icon(Icons.keyboard_arrow_down_rounded,
+                              size: 18),
+                        ),
+                      ],
+                    ),
                   ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text('Tout voir',
-                          style: TextStyle(
-                              fontSize: 13, fontWeight: FontWeight.w600)),
-                      SizedBox(width: 2),
-                      Icon(Icons.chevron_right, size: 16),
-                    ],
-                  ),
-                ),
               ],
             ),
           ),
+          // Une seule ligne par défaut ; « Tout voir » déplie le reste
+          // avec une animation douce de la hauteur.
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: CategoryGrid(
-              categories: sampleCategories,
-              onCategoryTap: (cat) => Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ListingScreen(category: cat),
+            child: ClipRect(
+              child: AnimatedSize(
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeInOutCubic,
+                alignment: Alignment.topCenter,
+                child: CategoryGrid(
+                  categories: _showAllCategories
+                      ? sampleCategories
+                      : sampleCategories.take(_kCategoriesPerRow).toList(),
+                  onCategoryTap: (cat) => Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ListingScreen(category: cat),
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -574,8 +564,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          const CategoryChips(),
         ],
       ),
     );
@@ -725,7 +713,9 @@ class _HomeScreenState extends State<HomeScreen> {
   //  SAFETY CARD
   // ═══════════════════════════════════════════════════════════════
   Widget _buildSafetyCard() {
-    return Container(
+    return GestureDetector(
+      onTap: () => showSafetyTips(context),
+      child: Container(
       margin: const EdgeInsets.fromLTRB(14, 28, 14, 0),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -782,6 +772,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -1130,13 +1121,20 @@ class _HomeScreenState extends State<HomeScreen> {
   // ═══════════════════════════════════════════════════════════════
   //  SHEETS
   // ═══════════════════════════════════════════════════════════════
-  void _showLoginSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (_) => const _LoginSheet(),
+  Future<void> _showLoginSheet(BuildContext context) async {
+    final ok = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const PhoneLoginScreen()),
     );
+    if (ok == true && context.mounted) {
+      await AuthService.instance.isAdmin();
+      if (!context.mounted) return;
+      setState(() {});
+      Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const AccountScreen()),
+      );
+    }
   }
 
   Future<void> _openPostAd(BuildContext context) async {
@@ -1265,7 +1263,10 @@ class _AppBarTitle extends StatelessWidget {
 
 class _BannerSlide extends StatelessWidget {
   final _BannerData data;
-  const _BannerSlide({required this.data});
+  final VoidCallback onAction;
+  final String actionLabel;
+  const _BannerSlide(
+      {required this.data, required this.onAction, required this.actionLabel});
 
   @override
   Widget build(BuildContext context) {
@@ -1301,7 +1302,7 @@ class _BannerSlide extends StatelessWidget {
                 ),
                 const SizedBox(height: 14),
                 OutlinedButton(
-                  onPressed: () {},
+                  onPressed: onAction,
                   style: OutlinedButton.styleFrom(
                     foregroundColor: Colors.white,
                     side: BorderSide(
@@ -1313,8 +1314,8 @@ class _BannerSlide extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8)),
                     visualDensity: VisualDensity.compact,
                   ),
-                  child: const Text('Publier une annonce',
-                      style: TextStyle(
+                  child: Text(actionLabel,
+                      style: const TextStyle(
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
                           color: Colors.white)),
@@ -1375,13 +1376,6 @@ class _VDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) =>
       Container(width: 1, height: 26, color: AppColors.divider);
-}
-
-class _PromoChip {
-  final IconData icon;
-  final String label;
-  final Color color;
-  const _PromoChip(this.icon, this.label, this.color);
 }
 
 class _StoreButton extends StatelessWidget {
@@ -1453,358 +1447,6 @@ class _NavItem extends StatelessWidget {
                         : AppColors.textLight)),
           ],
         ),
-      ),
-    );
-  }
-}
-
-// ════════════════════════════════════════════════════════════════════
-//  LOGIN SHEET
-// ════════════════════════════════════════════════════════════════════
-class _LoginSheet extends StatefulWidget {
-  const _LoginSheet();
-
-  @override
-  State<_LoginSheet> createState() => _LoginSheetState();
-}
-
-class _LoginSheetState extends State<_LoginSheet> {
-  bool _obscure = true;
-  bool _busy = false;
-  String? _error;
-  final _emailCtrl = TextEditingController();
-  final _passCtrl = TextEditingController();
-
-  @override
-  void dispose() {
-    _emailCtrl.dispose();
-    _passCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    final email = _emailCtrl.text.trim();
-    final pass = _passCtrl.text;
-    if (email.isEmpty || pass.isEmpty) {
-      setState(() => _error = 'Veuillez remplir tous les champs.');
-      return;
-    }
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    final err = await AuthService.instance.signIn(email, pass);
-    if (!mounted) return;
-    if (err != null) {
-      setState(() {
-        _busy = false;
-        _error = err;
-      });
-      return;
-    }
-    // Succès : fermer le sheet puis rediriger vers Mon Compte
-    Navigator.of(context).pop();
-    Navigator.of(context).push(
-      MaterialPageRoute(builder: (_) => const AccountScreen()),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      top: false,
-      child: Container(
-        decoration: const BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        padding: EdgeInsets.only(
-          top: 16,
-          left: 24,
-          right: 24,
-          bottom: MediaQuery.of(context).viewInsets.bottom + 28,
-        ),
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // handle
-              Center(
-                child: Container(
-                  width: 38,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.divider,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 22),
-              // logo
-              Center(
-                child: RichText(
-                  text: const TextSpan(children: [
-                    TextSpan(
-                        text: 'Tic',
-                        style: TextStyle(
-                            color: AppColors.primaryGreen,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.5)),
-                    TextSpan(
-                        text: '\u2022',
-                        style: TextStyle(
-                            color: AppColors.accentOrange,
-                            fontSize: 30,
-                            fontWeight: FontWeight.w900)),
-                    TextSpan(
-                        text: 'Tac',
-                        style: TextStyle(
-                            color: AppColors.primaryGreen,
-                            fontSize: 28,
-                            fontWeight: FontWeight.w900,
-                            letterSpacing: -0.5)),
-                  ]),
-                ),
-              ),
-              const SizedBox(height: 6),
-              const Center(
-                child: Text('Connectez-vous à votre compte',
-                    style: TextStyle(
-                        color: AppColors.textSecondary, fontSize: 14)),
-              ),
-              const SizedBox(height: 26),
-              // email
-              _FormField(
-                label: 'Adresse e-mail',
-                hint: 'votre@email.com',
-                icon: Icons.email_outlined,
-                keyboardType: TextInputType.emailAddress,
-                controller: _emailCtrl,
-              ),
-              const SizedBox(height: 12),
-              // password
-              _FormField(
-                label: 'Mot de passe',
-                hint: '••••••••',
-                icon: Icons.lock_outlined,
-                obscure: _obscure,
-                controller: _passCtrl,
-                suffix: IconButton(
-                  icon: Icon(
-                      _obscure
-                          ? Icons.visibility_outlined
-                          : Icons.visibility_off_outlined,
-                      size: 20,
-                      color: AppColors.textLight),
-                  onPressed: () => setState(() => _obscure = !_obscure),
-                ),
-              ),
-              Align(
-                alignment: Alignment.centerRight,
-                child: TextButton(
-                  onPressed: () {},
-                  child: const Text('Mot de passe oublié ?',
-                      style: TextStyle(
-                          color: AppColors.primaryGreen,
-                          fontSize: 13,
-                          fontWeight: FontWeight.w600)),
-                ),
-              ),
-              const SizedBox(height: 4),
-              // erreur
-              if (_error != null)
-                Container(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
-                  decoration: BoxDecoration(
-                    color: Colors.red.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.error_outline_rounded,
-                          size: 17, color: Colors.red),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(_error!,
-                            style: const TextStyle(
-                                fontSize: 12.5, color: Colors.red)),
-                      ),
-                    ],
-                  ),
-                ),
-              // CTA
-              SizedBox(
-                height: 50,
-                child: ElevatedButton(
-                  onPressed: _busy ? null : _submit,
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.primaryGreen,
-                    foregroundColor: Colors.white,
-                    elevation: 0,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12)),
-                  ),
-                  child: _busy
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                              strokeWidth: 2.4, color: Colors.white))
-                      : const Text('Se connecter',
-                          style: TextStyle(
-                              fontSize: 15, fontWeight: FontWeight.w700)),
-                ),
-              ),
-              const SizedBox(height: 18),
-              const Row(children: [
-                Expanded(child: Divider()),
-                Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 14),
-                  child: Text('ou continuer avec',
-                      style: TextStyle(
-                          color: AppColors.textLight, fontSize: 12.5)),
-                ),
-                Expanded(child: Divider()),
-              ]),
-              const SizedBox(height: 16),
-              Row(children: [
-                Expanded(
-                  child: _SocialBtn(
-                    icon: Icons.language,
-                    label: 'Google',
-                    iconColor: const Color(0xFFDB4437),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: _SocialBtn(
-                    icon: Icons.facebook,
-                    label: 'Facebook',
-                    iconColor: const Color(0xFF1877F2),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 20),
-              Center(
-                child: Text.rich(
-                  TextSpan(
-                    text: 'Pas encore de compte ? ',
-                    style: const TextStyle(
-                        color: AppColors.textSecondary, fontSize: 13.5),
-                    children: [
-                      WidgetSpan(
-                        child: GestureDetector(
-                          onTap: () {
-                            Navigator.pop(context); // fermer la feuille login
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) => const SignUpScreen()),
-                            );
-                          },
-                          child: const Text("S'inscrire gratuitement",
-                              style: TextStyle(
-                                  color: AppColors.primaryGreen,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13.5)),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ────── micro widgets ──────────────────────────────────────────────
-class _FormField extends StatelessWidget {
-  final String label;
-  final String hint;
-  final IconData icon;
-  final bool obscure;
-  final TextInputType? keyboardType;
-  final Widget? suffix;
-  final TextEditingController? controller;
-
-  const _FormField({
-    required this.label,
-    required this.hint,
-    required this.icon,
-    this.obscure = false,
-    this.keyboardType,
-    this.suffix,
-    this.controller,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label,
-            style: const TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary)),
-        const SizedBox(height: 6),
-        TextField(
-          controller: controller,
-          obscureText: obscure,
-          keyboardType: keyboardType,
-          decoration: InputDecoration(
-            hintText: hint,
-            prefixIcon: Icon(icon, size: 20, color: AppColors.textLight),
-            suffixIcon: suffix,
-            border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.divider)),
-            enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(color: AppColors.divider)),
-            focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                    color: AppColors.primaryGreen, width: 1.8)),
-            contentPadding:
-                const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _SocialBtn extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color iconColor;
-  const _SocialBtn(
-      {required this.icon, required this.label, required this.iconColor});
-
-  @override
-  Widget build(BuildContext context) {
-    return OutlinedButton.icon(
-      onPressed: () {},
-      icon: Icon(icon, color: iconColor, size: 18),
-      label: Text(label,
-          style: const TextStyle(
-              color: AppColors.textPrimary,
-              fontWeight: FontWeight.w600,
-              fontSize: 13)),
-      style: OutlinedButton.styleFrom(
-        side: const BorderSide(color: AppColors.divider),
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-        padding: const EdgeInsets.symmetric(vertical: 12),
       ),
     );
   }

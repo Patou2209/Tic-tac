@@ -270,7 +270,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
           children: [
             _howStep(Icons.card_giftcard_rounded,
                 'Vos annonces gratuites d\'abord',
-                'Chaque mois, vous bénéficiez d\'annonces gratuites. '
+                'À l\'inscription, des annonces vous sont offertes, puis '
+                'vous recevez de nouvelles annonces gratuites tous les 30 jours. '
                 'Vérifiez qu\'il vous en reste avant de publier : si c\'est '
                 'le cas, votre annonce est mise en ligne immédiatement, '
                 'sans paiement.'),

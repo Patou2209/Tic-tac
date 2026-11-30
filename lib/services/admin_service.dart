@@ -1,8 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
-import '../firebase_options.dart';
 import 'auth_service.dart';
 
 /// Service de gestion des administrateurs et statistiques utilisateurs.
@@ -56,68 +53,47 @@ class AdminService {
     }
   }
 
-  /// Crée un nouvel administrateur (compte Auth + profil Firestore).
-  /// Utilise une app Firebase secondaire pour ne pas déconnecter
-  /// l'admin actuellement connecté.
-  Future<String?> createAdmin({
-    required String name,
-    required String email,
-    required String phone,
-    required String password,
-  }) async {
-    FirebaseApp? secondary;
+  /// Donne les droits d'administration au compte inscrit avec le
+  /// numéro [phone]. La connexion se faisant par téléphone (SMS), la
+  /// personne doit d'abord avoir créé son compte dans l'application.
+  Future<String?> promoteByPhone(String phone) async {
+    final normalized = AuthService.normalizePhone(phone);
+    if (!RegExp(r'^\+\d{9,15}$').hasMatch(normalized)) {
+      return 'Numéro de téléphone invalide.';
+    }
     try {
-      // Réutiliser l'app secondaire si elle existe déjà (évite l'erreur
-      // "duplicate-app" lors d'une 2e création d'admin).
-      try {
-        secondary = Firebase.app('adminCreator');
-      } catch (_) {
-        secondary = await Firebase.initializeApp(
-          name: 'adminCreator',
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
+      var snap = await _db
+          .collection('users')
+          .where('login_phone', isEqualTo: normalized)
+          .limit(1)
+          .get();
+      if (snap.docs.isEmpty) {
+        snap = await _db
+            .collection('users')
+            .where('phone', isEqualTo: normalized)
+            .limit(1)
+            .get();
       }
-      final auth = FirebaseAuth.instanceFor(app: secondary);
-      final cred = await auth.createUserWithEmailAndPassword(
-        email: email.trim(),
-        password: password,
-      );
-      await cred.user?.updateDisplayName(name.trim());
-      await _db.collection('users').doc(cred.user!.uid).set({
-        'name': name.trim(),
-        'email': email.trim(),
-        'phone':
-            phone.trim().isEmpty ? '' : AuthService.normalizePhone(phone),
+      if (snap.docs.isEmpty) {
+        return 'Aucun compte trouvé avec le numéro $normalized. '
+            'La personne doit d\'abord se connecter une fois à '
+            'l\'application avec ce numéro.';
+      }
+      final doc = snap.docs.first;
+      if (doc.data()['role'] == 'admin') {
+        return 'Ce compte est déjà administrateur.';
+      }
+      await doc.reference.update({
         'role': 'admin',
         'initial_admin': false,
         'is_verified': true,
-        'created_by': AuthService.instance.currentUser?.uid,
-        'created_at': FieldValue.serverTimestamp(),
+        'promoted_by': AuthService.instance.currentUser?.uid,
+        'promoted_at': FieldValue.serverTimestamp(),
       });
-      await auth.signOut();
       return null;
-    } on FirebaseAuthException catch (e) {
-      switch (e.code) {
-        case 'email-already-in-use':
-          return 'Un compte existe déjà avec cet email.';
-        case 'invalid-email':
-          return 'Adresse email invalide.';
-        case 'weak-password':
-          return 'Mot de passe trop faible (6 caractères min).';
-        default:
-          return 'Erreur (${e.code}). Réessayez.';
-      }
     } catch (e) {
-      if (kDebugMode) debugPrint('createAdmin error: $e');
-      return 'Impossible de créer l\'administrateur ($e).';
-    } finally {
-      // Ne pas supprimer l'app secondaire : sa suppression échoue
-      // parfois sur le web et bloque les créations suivantes.
-      try {
-        if (secondary != null) {
-          await FirebaseAuth.instanceFor(app: secondary).signOut();
-        }
-      } catch (_) {}
+      if (kDebugMode) debugPrint('promoteByPhone error: $e');
+      return 'Impossible d\'ajouter cet administrateur. Réessayez.';
     }
   }
 

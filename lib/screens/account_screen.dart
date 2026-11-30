@@ -3,14 +3,14 @@ import 'dart:typed_data';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
-import '../services/ads_service.dart';
-import '../services/settings_service.dart';
+import '../services/quota_service.dart';
 import '../theme/app_theme.dart';
 import 'edit_profile_screen.dart';
 import 'my_ads_screen.dart';
 import 'favorites_screen.dart';
 import 'admin_dashboard_screen.dart';
 import 'certification_screen.dart';
+import 'phone_login_screen.dart';
 import '../services/certification_service.dart';
 
 /// Écran "Mon Compte" — affiché après connexion.
@@ -25,8 +25,7 @@ class _AccountScreenState extends State<AccountScreen> {
   Map<String, dynamic>? _profile;
   String _certStatus = CertStatus.none;
   bool _loading = true;
-  int _usedThisMonth = 0;
-  int _freeQuota = 2;
+  FreeAdsQuota? _quota;
 
   @override
   void initState() {
@@ -38,28 +37,18 @@ class _AccountScreenState extends State<AccountScreen> {
     final p = await AuthService.instance.fetchProfile();
     final cert = await CertificationService.instance.myStatus();
     final isAdmin = (p?['role'] as String?) == 'admin';
-    // Quota du mois
-    int used = 0;
-    int quota = 2;
-    final uid = AuthService.instance.currentUser?.uid;
-    if (uid != null && !isAdmin) {
+    // Quota d'annonces gratuites de la période en cours
+    FreeAdsQuota? quota;
+    if (!isAdmin) {
       try {
-        final results = await Future.wait([
-          AdsService.instance.countThisMonth(uid),
-          SettingsService.instance
-              .fetch()
-              .then((s) => s.freeAdsPerMonth),
-        ]);
-        used = results[0];
-        quota = results[1];
+        quota = await QuotaService.instance.status();
       } catch (_) {}
     }
     if (mounted) {
       setState(() {
         _profile = p;
         _certStatus = cert;
-        _usedThisMonth = used;
-        _freeQuota = quota;
+        _quota = quota;
         _loading = false;
       });
     }
@@ -84,7 +73,7 @@ class _AccountScreenState extends State<AccountScreen> {
         'Utilisateur';
     final email = user?.email ?? '';
     final role = _profile?['role'] as String? ?? 'user';
-    final phone = _profile?['phone'] as String? ?? '';
+    final phone = _profile?['phone'] as String? ?? user?.phoneNumber ?? '';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -172,11 +161,12 @@ class _AccountScreenState extends State<AccountScreen> {
                                 ],
                               ),
                               const SizedBox(height: 4),
-                              Text(email,
-                                  style: const TextStyle(
-                                      fontSize: 13,
-                                      color: AppColors.textSecondary),
-                                  overflow: TextOverflow.ellipsis),
+                              if (email.isNotEmpty)
+                                Text(email,
+                                    style: const TextStyle(
+                                        fontSize: 13,
+                                        color: AppColors.textSecondary),
+                                    overflow: TextOverflow.ellipsis),
                               if (phone.isNotEmpty) ...[
                                 const SizedBox(height: 2),
                                 Row(
@@ -206,9 +196,15 @@ class _AccountScreenState extends State<AccountScreen> {
                   ),
                   const SizedBox(height: 14),
 
+                  // ── Ancien compte e-mail : associer le numéro ──
+                  if (!AuthService.instance.hasPhoneLogin) ...[
+                    _linkPhoneCard(),
+                    const SizedBox(height: 14),
+                  ],
+
                   // ── Quota annonces gratuites ─────────────
-                  if (role != 'admin') ...[
-                    _quotaCard(),
+                  if (role != 'admin' && _quota != null) ...[
+                    _quotaCard(_quota!),
                     const SizedBox(height: 20),
                   ] else
                     const SizedBox(height: 6),
@@ -281,14 +277,6 @@ class _AccountScreenState extends State<AccountScreen> {
                           _load();
                         }),
                   ],
-                  _MenuTile(
-                      icon: Icons.chat_bubble_outline_rounded,
-                      label: 'Messages',
-                      onTap: () => _soon(context)),
-                  _MenuTile(
-                      icon: Icons.settings_outlined,
-                      label: 'Paramètres',
-                      onTap: () => _soon(context)),
                   const SizedBox(height: 24),
 
                   // ── Déconnexion ──────────────────────────────
@@ -323,12 +311,87 @@ class _AccountScreenState extends State<AccountScreen> {
     );
   }
 
-  Widget _quotaCard() {
-    final remaining =
-        (_freeQuota - _usedThisMonth).clamp(0, _freeQuota);
-    final ratio =
-        _freeQuota == 0 ? 1.0 : (_usedThisMonth / _freeQuota).clamp(0.0, 1.0);
-    final exhausted = remaining == 0;
+  Widget _linkPhoneCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppColors.accentOrange.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(16),
+        border:
+            Border.all(color: AppColors.accentOrange.withValues(alpha: 0.35)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(children: [
+            Icon(Icons.phonelink_lock_rounded,
+                color: AppColors.accentOrange, size: 22),
+            SizedBox(width: 8),
+            Expanded(
+              child: Text('Connexion par téléphone',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800)),
+            ),
+          ]),
+          const SizedBox(height: 6),
+          const Text(
+              'La connexion se fait désormais avec votre numéro de '
+              'téléphone. Associez-le à ce compte pour conserver vos '
+              'annonces et vous connecter par SMS.',
+              style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+          const SizedBox(height: 10),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () async {
+                final ok = await Navigator.push<bool>(
+                  context,
+                  MaterialPageRoute(
+                      builder: (_) =>
+                          const PhoneLoginScreen(linkMode: true)),
+                );
+                if (ok == true && mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+                    content: Text('Numéro associé ! Vous pourrez désormais '
+                        'vous connecter par SMS.'),
+                    backgroundColor: AppColors.primaryGreen,
+                  ));
+                  _load();
+                }
+              },
+              icon: const Icon(Icons.phone_rounded, size: 18),
+              label: const Text('Associer mon numéro'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accentOrange,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quotaCard(FreeAdsQuota q) {
+    final allowance = q.allowance;
+    final remaining = q.remaining;
+    final ratio = allowance == 0 ? 1.0 : (q.used / allowance).clamp(0.0, 1.0);
+    final exhausted = remaining == 0 && !q.promo;
+    final renewal =
+        '${q.periodEnd.day.toString().padLeft(2, '0')}/${q.periodEnd.month.toString().padLeft(2, '0')}/${q.periodEnd.year}';
+    final String message;
+    if (q.promo) {
+      message = 'Promotion en cours : toutes vos annonces sont gratuites !';
+    } else if (exhausted) {
+      message = 'Quota épuisé : vos prochaines annonces seront payantes '
+          '(Mobile Money) jusqu\'au $renewal.';
+    } else {
+      message = 'Il vous reste $remaining annonce${remaining > 1 ? 's' : ''} '
+          'gratuite${remaining > 1 ? 's' : ''}. '
+          'Nouveau quota le $renewal.';
+    }
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -360,14 +423,17 @@ class _AccountScreenState extends State<AccountScreen> {
                         : AppColors.primaryGreen),
               ),
               const SizedBox(width: 10),
-              const Expanded(
-                child: Text('Annonces gratuites ce mois',
-                    style: TextStyle(
+              Expanded(
+                child: Text(
+                    q.isWelcome
+                        ? 'Annonces offertes (bienvenue)'
+                        : 'Annonces gratuites',
+                    style: const TextStyle(
                         fontSize: 14,
                         fontWeight: FontWeight.w800,
                         color: AppColors.textPrimary)),
               ),
-              Text('$remaining / $_freeQuota',
+              Text('$remaining / $allowance',
                   style: TextStyle(
                       fontSize: 17,
                       fontWeight: FontWeight.w900,
@@ -391,9 +457,7 @@ class _AccountScreenState extends State<AccountScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            exhausted
-                ? 'Quota épuisé : vos prochaines annonces de ce mois seront payantes (Mobile Money).'
-                : 'Il vous reste $remaining annonce${remaining > 1 ? 's' : ''} gratuite${remaining > 1 ? 's' : ''} ce mois-ci.',
+            message,
             style: TextStyle(
                 fontSize: 12,
                 color: exhausted
@@ -416,12 +480,6 @@ class _AccountScreenState extends State<AccountScreen> {
       ),
     );
     if (updated == true) _load();
-  }
-
-  void _soon(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Bientôt disponible !')),
-    );
   }
 }
 

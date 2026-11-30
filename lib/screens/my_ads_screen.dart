@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
+import '../services/quota_service.dart';
+import '../services/settings_service.dart';
 import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
@@ -362,7 +364,13 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
       );
 
   /// Renouvelle une annonce expirée (durée configurée par l'admin).
+  /// Un renouvellement compte comme une nouvelle publication : il utilise
+  /// une annonce gratuite du quota, sinon il est payant.
   Future<void> _renew(AdModel ad) async {
+    final quota = await QuotaService.instance.status();
+    final settings = await SettingsService.instance.fetch();
+    final free = quota.canPublishFree;
+    if (!mounted) return;
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -372,8 +380,15 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
           SizedBox(width: 10),
           Expanded(child: Text('Renouveler l\'annonce ?')),
         ]),
-        content: Text('« ${ad.title} » sera renouvelée et '
-            'réapparaîtra en ligne.'),
+        content: Text(free
+            ? '« ${ad.title} » sera renouvelée pour '
+                '${settings.adValidityDays} jours et réapparaîtra en ligne.'
+                '${quota.promo ? '' : '\n\nCela utilise 1 de vos annonces gratuites '
+                    '(${quota.remaining} restante${quota.remaining > 1 ? 's' : ''}).'}'
+            : 'Votre quota d\'annonces gratuites est épuisé. Le '
+                'renouvellement de « ${ad.title} » coûte '
+                '${settings.priceDisplay} ; l\'annonce sera remise en ligne '
+                'après validation du paiement.'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -383,13 +398,20 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                   backgroundColor: AppColors.badgeOnline,
                   foregroundColor: Colors.white),
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Renouveler')),
+              child: Text(free ? 'Renouveler' : 'Renouveler et payer')),
         ],
       ),
     );
     if (ok != true) return;
-    final err = await AdsService.instance.renewAd(ad.id);
+    final err = await AdsService.instance.renewAd(ad.id, needsPayment: !free);
+    if (err == null && free && !quota.promo) {
+      await QuotaService.instance.consumeOne(quota);
+    }
     if (!mounted) return;
+    if (err == null && !free) {
+      await _pay(ad);
+      return;
+    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(err ?? 'Annonce renouvelée avec succès !'),
       backgroundColor: err == null ? AppColors.primaryGreen : Colors.red,
