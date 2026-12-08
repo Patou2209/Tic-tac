@@ -9,9 +9,7 @@ import 'edit_profile_screen.dart';
 import 'my_ads_screen.dart';
 import 'favorites_screen.dart';
 import 'admin_dashboard_screen.dart';
-import 'certification_screen.dart';
 import 'phone_login_screen.dart';
-import '../services/certification_service.dart';
 
 /// Écran "Mon Compte" — affiché après connexion.
 class AccountScreen extends StatefulWidget {
@@ -23,7 +21,6 @@ class AccountScreen extends StatefulWidget {
 
 class _AccountScreenState extends State<AccountScreen> {
   Map<String, dynamic>? _profile;
-  String _certStatus = CertStatus.none;
   bool _loading = true;
   FreeAdsQuota? _quota;
 
@@ -35,7 +32,6 @@ class _AccountScreenState extends State<AccountScreen> {
 
   Future<void> _load() async {
     final p = await AuthService.instance.fetchProfile();
-    final cert = await CertificationService.instance.myStatus();
     final isAdmin = (p?['role'] as String?) == 'admin';
     // Quota d'annonces gratuites de la période en cours
     FreeAdsQuota? quota;
@@ -47,7 +43,6 @@ class _AccountScreenState extends State<AccountScreen> {
     if (mounted) {
       setState(() {
         _profile = p;
-        _certStatus = cert;
         _quota = quota;
         _loading = false;
       });
@@ -235,7 +230,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15)),
                         subtitle: const Text(
-                            'Annonces, paiements, paramètres',
+                            'Annonces, publicités, paramètres',
                             style: TextStyle(
                                 color: Colors.white70, fontSize: 11.5)),
                         trailing: const Icon(Icons.chevron_right_rounded,
@@ -261,21 +256,6 @@ class _AccountScreenState extends State<AccountScreen> {
                             context,
                             MaterialPageRoute(
                                 builder: (_) => const FavoritesScreen()))),
-                    _MenuTile(
-                        icon: Icons.verified_outlined,
-                        label: _certStatus == CertStatus.certified
-                            ? 'Certification — Certifié'
-                            : _certStatus == CertStatus.reviewing
-                                ? 'Certification — En validation'
-                                : 'Demander la certification',
-                        onTap: () async {
-                          await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                  builder: (_) =>
-                                      const CertificationScreen()));
-                          _load();
-                        }),
                   ],
                   const SizedBox(height: 24),
 
@@ -383,14 +363,13 @@ class _AccountScreenState extends State<AccountScreen> {
         '${q.periodEnd.day.toString().padLeft(2, '0')}/${q.periodEnd.month.toString().padLeft(2, '0')}/${q.periodEnd.year}';
     final String message;
     if (q.promo) {
-      message = 'Promotion en cours : toutes vos annonces sont gratuites !';
+      message = 'Publication illimitée en ce moment : publiez librement !';
     } else if (exhausted) {
-      message = 'Quota épuisé : vos prochaines annonces seront payantes '
-          '(Mobile Money) jusqu\'au $renewal.';
+      message = 'Quota atteint : vous pourrez publier à nouveau '
+          'à partir du $renewal.';
     } else {
       message = 'Il vous reste $remaining annonce${remaining > 1 ? 's' : ''} '
-          'gratuite${remaining > 1 ? 's' : ''}. '
-          'Nouveau quota le $renewal.';
+          'pour cette période. Nouveau quota le $renewal.';
     }
     return Container(
       padding: const EdgeInsets.all(16),

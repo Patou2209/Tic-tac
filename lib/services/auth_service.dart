@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
-import 'notifications_service.dart';
 
 /// Service d'authentification Firebase pour Tic-Tac.
 class AuthService {
@@ -339,7 +338,6 @@ class AuthService {
     _lastCred = null;
     autoVerified.value = false;
     clearAdminCache();
-    NotificationsService.instance.stopWatching();
     return _auth.signOut();
   }
 
@@ -360,10 +358,6 @@ class AuthService {
           .doc(user.uid)
           .get();
       _isAdminCache = (doc.data()?['role'] as String?) == 'admin';
-      if (_isAdminCache == true) {
-        // Démarrer l'écoute des paiements à valider (cloche admin)
-        NotificationsService.instance.startWatching();
-      }
       return _isAdminCache!;
     } catch (_) {
       return false;

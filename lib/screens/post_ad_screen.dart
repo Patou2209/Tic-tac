@@ -7,9 +7,7 @@ import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../services/quota_service.dart';
-import '../services/settings_service.dart';
 import '../theme/app_theme.dart';
-import 'payment_screen.dart';
 
 /// Écran de publication / modification d'annonce.
 /// Le numéro WhatsApp du profil est utilisé comme contact vendeur.
@@ -223,6 +221,10 @@ class _PostAdScreenState extends State<PostAdScreen> {
     }
     final quantity =
         _isProduct ? (int.tryParse(_quantityCtrl.text.trim()) ?? 1) : 1;
+    if (!_isEdit && _quota != null && !_quota!.canPublishFree) {
+      setState(() => _error = _quotaExhaustedMessage(_quota!));
+      return;
+    }
     if (_photos.length < kMinPhotos) {
       setState(() => _error =
           'Ajoutez au moins une photo de votre article avant de publier.');
@@ -293,12 +295,16 @@ class _PostAdScreenState extends State<PostAdScreen> {
           'Vendeur Tic-Tac';
       final sellerPhone = (profile?['phone'] as String?) ?? '';
 
-      // ── Quota : annonces offertes à l'inscription, puis gratuites
-      //    à chaque période de 30 jours ; au-delà, payant ──
-      final settings = await SettingsService.instance.fetch();
+      // ── Quota d'annonces de la période (vérifié à nouveau ici) ──
       final quota = await QuotaService.instance.status();
-      // Promotion active = toutes les annonces gratuites (quota ignoré)
-      final isFreeQuota = quota.canPublishFree;
+      if (!quota.canPublishFree) {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _error = _quotaExhaustedMessage(quota);
+        });
+        return;
+      }
 
       err = await AdsService.instance.publishAd(
         title: title,
@@ -314,7 +320,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         photos: photoUris,
         photoHashes: List.of(_photoHashes),
         currency: _currency,
-        paymentStatus: isFreeQuota ? AdPayment.free : AdPayment.pending,
+        paymentStatus: AdPayment.free,
         promoFree: quota.promo,
         condition: condition,
         jobType: jobType,
@@ -323,67 +329,9 @@ class _PostAdScreenState extends State<PostAdScreen> {
         quantity: quantity,
       );
 
-      // Décompter l'annonce gratuite (hors promotion)
-      if (err == null && isFreeQuota && !quota.promo) {
+      // Décompter l'annonce du quota (sauf publication illimitée)
+      if (err == null && !quota.promo) {
         await QuotaService.instance.consumeOne(quota);
-      }
-
-      // Si l'annonce est payante, rediriger vers l'écran de paiement
-      if (err == null && !isFreeQuota) {
-        final adId = AdsService.instance.lastPublishedAdId;
-        if (!mounted) return;
-        setState(() => _busy = false);
-        await showDialog(
-          context: context,
-          barrierDismissible: false,
-          builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16)),
-            title: const Row(children: [
-              Icon(Icons.payments_rounded, color: AppColors.accentOrange),
-              SizedBox(width: 10),
-              Expanded(child: Text('Annonce payante')),
-            ]),
-            content: Text(
-                'Vous avez déjà utilisé vos ${quota.allowance} annonces '
-                'gratuites de la période (renouvellement dans '
-                '${quota.daysUntilRenewal} jour${quota.daysUntilRenewal > 1 ? 's' : ''}). '
-                'Pour mettre cette annonce en ligne, un paiement de '
-                '${settings.priceDisplay} est requis.'),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('Payer plus tard'),
-              ),
-              ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.accentOrange,
-                    foregroundColor: Colors.white),
-                onPressed: () {
-                  Navigator.pop(ctx);
-                  if (adId != null) {
-                    Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                            builder: (_) => PaymentScreen(
-                                adId: adId, adTitle: title)));
-                  }
-                },
-                child: const Text('Payer maintenant'),
-              ),
-            ],
-          ),
-        );
-        if (!mounted) return;
-        Navigator.of(context).pop(true);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-                'Annonce enregistrée. Elle sera en ligne après paiement.'),
-            backgroundColor: AppColors.badgeTopAd,
-          ),
-        );
-        return;
       }
     }
 
@@ -702,17 +650,21 @@ class _PostAdScreenState extends State<PostAdScreen> {
     );
   }
 
+  String _quotaExhaustedMessage(FreeAdsQuota q) =>
+      'Vous avez publié vos ${q.allowance} annonces de la période. '
+      'Vous pourrez publier à nouveau dans ${q.daysUntilRenewal} '
+      'jour${q.daysUntilRenewal > 1 ? 's' : ''}.';
+
   Widget _quotaBanner(FreeAdsQuota q) {
     final free = q.canPublishFree;
     final color = free ? AppColors.primaryGreen : AppColors.accentOrange;
     final text = q.promo
-        ? 'Promotion en cours : cette annonce est gratuite.'
+        ? 'Publication illimitée en ce moment.'
         : free
-            ? 'Annonce gratuite — il vous reste ${q.remaining} annonce${q.remaining > 1 ? 's' : ''} '
-                'gratuite${q.remaining > 1 ? 's' : ''} sur ${q.allowance}'
+            ? 'Il vous reste ${q.remaining} annonce${q.remaining > 1 ? 's' : ''} '
+                'sur ${q.allowance} pour cette période'
                 '${q.isWelcome ? ' (offre de bienvenue)' : ''}.'
-            : 'Quota gratuit épuisé : cette annonce sera payante. '
-                'Nouveau quota dans ${q.daysUntilRenewal} jour${q.daysUntilRenewal > 1 ? 's' : ''}.';
+            : _quotaExhaustedMessage(q);
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
@@ -722,7 +674,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Row(children: [
-        Icon(free ? Icons.card_giftcard_rounded : Icons.payments_rounded,
+        Icon(free ? Icons.card_giftcard_rounded : Icons.hourglass_bottom_rounded,
             size: 18, color: color),
         const SizedBox(width: 10),
         Expanded(

@@ -127,8 +127,11 @@ class AdModel {
   bool get isPaid =>
       paymentStatus == AdPayment.free || paymentStatus == AdPayment.approved;
 
-  /// Visible en ligne pour le public
-  bool get isOnline => isActive && !isExpired && isPaid;
+  /// Visible en ligne pour le public : publiée immédiatement, tant
+  /// qu'elle n'est ni expirée ni retirée (statut) par l'admin.
+  /// La publication est gratuite : le statut de paiement n'est plus pris
+  /// en compte (anciennes annonces « en attente de paiement » incluses).
+  bool get isOnline => isActive && !isExpired;
 
   /// Jours restants avant expiration (0 si expirée)
   int get daysLeft {

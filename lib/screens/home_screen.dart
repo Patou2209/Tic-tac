@@ -5,8 +5,6 @@ import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
-import '../services/notifications_service.dart';
-import 'admin_notifications_screen.dart';
 import '../widgets/search_bar_widget.dart';
 import '../widgets/ad_card.dart';
 import '../widgets/category_grid.dart';
@@ -36,6 +34,11 @@ class _HomeScreenState extends State<HomeScreen> {
   final ScrollController _scrollController = ScrollController();
   bool _showCompactSearch = false;
   bool _showAllCategories = false;
+
+  /// Pagination des annonces de l'accueil.
+  static const int _kAdsPerPage = 20;
+  int _recentPage = 0;
+  final GlobalKey _recentHeaderKey = GlobalKey();
   final GlobalKey<PromoBannerState> _promoKey = GlobalKey<PromoBannerState>();
 
   /// Nombre de catégories par ligne (une seule ligne affichée replié).
@@ -79,19 +82,14 @@ class _HomeScreenState extends State<HomeScreen> {
         setState(() => _showCompactSearch = show);
       }
     });
-    // Réagir à la connexion / déconnexion (cloche admin, restrictions)
-    NotificationsService.instance.addListener(_onNotifChanged);
+    // Réagir à la connexion / déconnexion (restrictions admin)
     _authSub = AuthService.instance.authState.listen((user) async {
       if (user != null) {
-        await AuthService.instance.isAdmin(); // démarre la cloche si admin
+        await AuthService.instance.isAdmin();
       }
       if (mounted) setState(() {});
     });
     WidgetsBinding.instance.addPostFrameCallback((_) => _loadAds());
-  }
-
-  void _onNotifChanged() {
-    if (mounted) setState(() {});
   }
 
   /// Ouvre l'écran de recherche avec la requête saisie
@@ -110,11 +108,13 @@ class _HomeScreenState extends State<HomeScreen> {
         _isLoadingAds = true;
         _adsError = null;
       });
-      final featured = await AdsService.instance.fetchFeatured();
-      final recent = await AdsService.instance.fetchRecent();
-      // Statistiques réelles calculées depuis Firestore
-      final all = await AdsService.instance.fetchAll();
+      // Toujours la liste à jour : même résultat que le dashboard admin.
+      final all = await AdsService.instance.fetchAll(forceRefresh: true);
       final online = all.where((a) => a.isOnline).toList();
+      final featured = online.where((a) => a.isTopAd).toList();
+      // Toutes les annonces en ligne (vedettes comprises), plus récentes
+      // d'abord, affichées par pages.
+      final recent = online;
       final sellers = online
           .map((a) => a.userId.isNotEmpty ? a.userId : a.sellerName)
           .where((s) => s.isNotEmpty)
@@ -123,6 +123,7 @@ class _HomeScreenState extends State<HomeScreen> {
       setState(() {
         _featuredAds = featured;
         _recentAds = recent;
+        _recentPage = 0;
         _statAds = online.length;
         _statSellers = sellers.length;
         _isLoadingAds = false;
@@ -139,7 +140,6 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
-    NotificationsService.instance.removeListener(_onNotifChanged);
     _authSub?.cancel();
     _scrollController.dispose();
     _pageController.dispose();
@@ -176,7 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               titleSpacing: 14,
               actions: [
-                _buildBellButton(),
                 IconButton(
                   tooltip: 'Mon compte',
                   icon: const Icon(Icons.person_outline,
@@ -199,7 +198,6 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
           body: RefreshIndicator(
             onRefresh: () async {
-              await AdsService.instance.fetchAll(forceRefresh: true);
               await SettingsService.instance.fetch(forceRefresh: true);
               _promoKey.currentState?.reload();
               await _loadAds();
@@ -520,6 +518,7 @@ class _HomeScreenState extends State<HomeScreen> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildRecentHeader() {
     return Padding(
+      key: _recentHeaderKey,
       padding: const EdgeInsets.fromLTRB(16, 28, 16, 10),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -531,7 +530,7 @@ class _HomeScreenState extends State<HomeScreen> {
               const Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Annonces récentes',
+                  Text('Toutes les annonces',
                       style: TextStyle(
                           fontSize: 19,
                           fontWeight: FontWeight.w800,
@@ -625,17 +624,99 @@ class _HomeScreenState extends State<HomeScreen> {
                 crossAxisSpacing: 9,
                 mainAxisSpacing: 9,
               ),
-              itemCount: _recentAds.length,
+              itemCount: _pageAds.length,
               itemBuilder: (_, i) => AdCard(
-                ad: _recentAds[i],
+                ad: _pageAds[i],
                 onTap: () => Navigator.push(
                   context,
                   MaterialPageRoute(
-                    builder: (_) => DetailScreen(ad: _recentAds[i]),
+                    builder: (_) => DetailScreen(ad: _pageAds[i]),
                   ),
                 ),
               ),
             ),
+          if (_pageCount > 1) _buildPager(),
+        ],
+      ),
+    );
+  }
+
+  int get _pageCount => (_recentAds.length / _kAdsPerPage).ceil();
+
+  List<AdModel> get _pageAds {
+    final start = _recentPage * _kAdsPerPage;
+    if (start >= _recentAds.length) return const [];
+    final end = (start + _kAdsPerPage).clamp(0, _recentAds.length);
+    return _recentAds.sublist(start, end);
+  }
+
+  void _goToPage(int page) {
+    setState(() => _recentPage = page);
+    final ctx = _recentHeaderKey.currentContext;
+    if (ctx != null) {
+      Scrollable.ensureVisible(ctx,
+          duration: const Duration(milliseconds: 350),
+          curve: Curves.easeInOut);
+    }
+  }
+
+  /// Navigation entre les pages : ‹ 1 2 3 … ›
+  Widget _buildPager() {
+    final count = _pageCount;
+    final current = _recentPage;
+    // Fenêtre de 5 numéros autour de la page courante
+    final first = (current - 2).clamp(0, (count - 5).clamp(0, count));
+    final last = (first + 4).clamp(0, count - 1);
+    Widget numBtn(int i) {
+      final sel = i == current;
+      return GestureDetector(
+        onTap: sel ? null : () => _goToPage(i),
+        child: Container(
+          width: 36,
+          height: 36,
+          margin: const EdgeInsets.symmetric(horizontal: 3),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: sel ? AppColors.primaryGreen : Colors.white,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+                color: sel ? AppColors.primaryGreen : AppColors.divider),
+          ),
+          child: Text('${i + 1}',
+              style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w700,
+                  color: sel ? Colors.white : AppColors.textPrimary)),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 16),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                onPressed: current > 0 ? () => _goToPage(current - 1) : null,
+                icon: const Icon(Icons.chevron_left_rounded),
+                color: AppColors.primaryGreen,
+              ),
+              for (var i = first; i <= last; i++) numBtn(i),
+              IconButton(
+                onPressed:
+                    current < count - 1 ? () => _goToPage(current + 1) : null,
+                icon: const Icon(Icons.chevron_right_rounded),
+                color: AppColors.primaryGreen,
+              ),
+            ],
+          ),
+          Text(
+              '${_recentAds.length} annonce${_recentAds.length > 1 ? 's' : ''} '
+              '· page ${current + 1} / $count',
+              style: const TextStyle(
+                  fontSize: 11.5, color: AppColors.textLight)),
         ],
       ),
     );
@@ -1027,62 +1108,6 @@ class _HomeScreenState extends State<HomeScreen> {
         );
       }
     }
-  }
-
-  /// Cloche de notifications. Pour un admin : badge avec le nombre de
-  /// paiements à valider non lus + ouverture de la page Notifications.
-  Widget _buildBellButton() {
-    final isAdmin = AuthService.instance.isAdminSync;
-    final unread = isAdmin ? NotificationsService.instance.unreadCount : 0;
-    return IconButton(
-      tooltip: 'Notifications',
-      icon: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          const Icon(Icons.notifications_outlined,
-              color: Colors.white, size: 26),
-          if (unread > 0)
-            Positioned(
-              top: -5,
-              right: -6,
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 4.5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Colors.red,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(
-                      color: AppColors.primaryGreen, width: 1.2),
-                ),
-                constraints:
-                    const BoxConstraints(minWidth: 16, minHeight: 15),
-                child: Text(
-                  unread > 99 ? '99+' : '$unread',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 9.5,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      height: 1.2),
-                ),
-              ),
-            ),
-        ],
-      ),
-      onPressed: () {
-        if (isAdmin) {
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-                builder: (_) => const AdminNotificationsScreen()),
-          );
-        } else {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Aucune nouvelle notification.')),
-          );
-        }
-      },
-    );
   }
 
   Widget _buildFAB() {

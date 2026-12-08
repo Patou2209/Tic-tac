@@ -3,20 +3,17 @@ import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/admin_service.dart';
 import '../services/auth_service.dart';
-import '../services/notifications_service.dart';
 import '../services/settings_service.dart';
-import '../services/certification_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
-import 'admin_notifications_screen.dart';
 import 'admin_promotions_tab.dart';
 import 'detail_screen.dart';
 
 /// Dashboard administrateur :
-/// - Vue de toutes les annonces par catégorie (+ retrait / suppression)
-/// - Validation des paiements Mobile Money
+/// - Vue de toutes les annonces (+ retrait, vedette, suppression)
 /// - Publicités affichées sur l'accueil
-/// - Paramètres (prix d'une annonce, quota gratuit, numéros de paiement)
+/// - Gestion des administrateurs
+/// - Paramètres (quota gratuit, durée des annonces, contact)
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
 
@@ -35,27 +32,19 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   final TextEditingController _searchCtrl = TextEditingController();
   String _query = '';
   int _usersCount = 0;
-  List<Map<String, dynamic>> _certRequests = [];
 
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 5, vsync: this);
-    NotificationsService.instance.addListener(_onNotif);
-    NotificationsService.instance.startWatching();
+    _tabs = TabController(length: 4, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
   @override
   void dispose() {
-    NotificationsService.instance.removeListener(_onNotif);
     _searchCtrl.dispose();
     _tabs.dispose();
     super.dispose();
-  }
-
-  void _onNotif() {
-    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -67,13 +56,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       final results = await Future.wait([
         AdsService.instance.fetchAll(forceRefresh: true),
         AdminService.instance.usersCount(),
-        CertificationService.instance.pendingRequests(),
       ]);
       if (!mounted) return;
       setState(() {
         _ads = results[0] as List<AdModel>;
         _usersCount = results[1] as int;
-        _certRequests = results[2] as List<Map<String, dynamic>>;
         _loading = false;
       });
     } catch (e) {
@@ -85,9 +72,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     }
   }
 
-  List<AdModel> get _pendingPayments =>
-      _ads.where((a) => a.paymentStatus == AdPayment.reviewing).toList();
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -98,7 +82,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         title: const Text('Administration',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
         actions: [
-          _bellButton(),
           IconButton(
             tooltip: 'Actualiser',
             onPressed: _load,
@@ -116,32 +99,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
           tabs: [
             const Tab(text: 'Annonces'),
-            Tab(
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Text('Paiements'),
-                  if (_pendingPayments.isNotEmpty ||
-                      _certRequests.isNotEmpty) ...[
-                    const SizedBox(width: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 6, vertical: 1.5),
-                      decoration: BoxDecoration(
-                        color: AppColors.accentOrange,
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(
-                          '${_pendingPayments.length + _certRequests.length}',
-                          style: const TextStyle(
-                              fontSize: 11,
-                              color: Colors.white,
-                              fontWeight: FontWeight.w800)),
-                    ),
-                  ],
-                ],
-              ),
-            ),
             const Tab(text: 'Publicités'),
             const Tab(text: 'Admins'),
             const Tab(text: 'Paramètres'),
@@ -157,61 +114,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     controller: _tabs,
                     children: [
                       _adsTab(),
-                      _paymentsTab(),
                       const AdminPromotionsTab(),
                       const AdminManagementTab(),
                       AdminSettingsTab(onSaved: _load),
                     ],
                   ),
-      ),
-    );
-  }
-
-  // ─── Cloche de notifications ───────────────────────────────
-
-  Widget _bellButton() {
-    final unread = NotificationsService.instance.unreadCount;
-    return IconButton(
-      tooltip: 'Notifications',
-      onPressed: () async {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-              builder: (_) => const AdminNotificationsScreen()),
-        );
-        if (mounted) _load();
-      },
-      icon: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          const Icon(Icons.notifications_outlined, size: 25),
-          if (unread > 0)
-            Positioned(
-              top: -4,
-              right: -5,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 4.5, vertical: 1),
-                decoration: BoxDecoration(
-                  color: Colors.red,
-                  borderRadius: BorderRadius.circular(9),
-                  border: Border.all(
-                      color: AppColors.primaryGreen, width: 1.2),
-                ),
-                constraints:
-                    const BoxConstraints(minWidth: 16, minHeight: 15),
-                child: Text(
-                  unread > 99 ? '99+' : '$unread',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 9.5,
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      height: 1.2),
-                ),
-              ),
-            ),
-        ],
       ),
     );
   }
@@ -409,9 +316,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     if (ad.isExpired) {
       stateColor = Colors.red;
       stateLabel = 'Expirée';
-    } else if (!ad.isPaid) {
-      stateColor = AppColors.badgeTopAd;
-      stateLabel = ad.paymentLabel;
     } else if (!ad.isActive) {
       stateColor = Colors.blueGrey;
       stateLabel = ad.statusLabel;
@@ -594,62 +498,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
     ));
   }
 
-  // ─── Onglet 2 : paiements à valider ───────────────────────────────
-
-  Widget _paymentsTab() {
-    final pending = _pendingPayments;
-    final certs = _certRequests;
-    if (pending.isEmpty && certs.isEmpty) {
-      return RefreshIndicator(
-        color: AppColors.primaryGreen,
-        onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          children: const [
-            SizedBox(height: 120),
-            Icon(Icons.task_alt_rounded,
-                size: 56, color: AppColors.badgeOnline),
-            SizedBox(height: 12),
-            Center(
-                child: Text('Aucun paiement en attente de validation.',
-                    style: TextStyle(color: AppColors.textSecondary))),
-          ],
-        ),
-      );
-    }
-    return RefreshIndicator(
-      color: AppColors.primaryGreen,
-      onRefresh: _load,
-      child: ListView(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.all(14),
-        children: [
-          // ── Demandes de certification ──
-          if (certs.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text('Certifications à valider',
-                  style:
-                      TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-            ),
-            ...certs.map((c) => _CertRequestCard(data: c, onDone: _load)),
-            const SizedBox(height: 10),
-          ],
-          // ── Paiements d'annonces ──
-          if (pending.isNotEmpty) ...[
-            const Padding(
-              padding: EdgeInsets.only(bottom: 8),
-              child: Text('Paiements d\'annonces',
-                  style:
-                      TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800)),
-            ),
-            ...pending.map((ad) => _PaymentCard(ad: ad, onDone: _load)),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _errorView() => Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -665,326 +513,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       );
 }
 
-/// Carte d'un paiement en attente de validation.
-class _PaymentCard extends StatefulWidget {
-  final AdModel ad;
-  final VoidCallback onDone;
-  const _PaymentCard({required this.ad, required this.onDone});
-
-  @override
-  State<_PaymentCard> createState() => _PaymentCardState();
-}
-
-class _PaymentCardState extends State<_PaymentCard> {
-  Map<String, dynamic>? _info;
-  bool _busy = false;
-
-  @override
-  void initState() {
-    super.initState();
-    AdsService.instance.fetchPaymentInfo(widget.ad.id).then((d) {
-      if (mounted) setState(() => _info = d);
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final ad = widget.ad;
-    final methodId = (_info?['payment_method'] as String?) ?? 'mpesa';
-    final method = PaymentMethod.byId(methodId);
-    final payer = (_info?['payment_payer_number'] as String?) ?? '—';
-    final ref = (_info?['payment_reference'] as String?) ?? '';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.badgeTopAd, width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8),
-                child: SizedBox(
-                    width: 48, height: 48, child: AdImage(ad.imageUrl)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(ad.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                            fontSize: 14, fontWeight: FontWeight.w700)),
-                    Text('${ad.sellerName} • ${ad.priceDisplay}',
-                        style: const TextStyle(
-                            fontSize: 12, color: AppColors.textSecondary)),
-                  ],
-                ),
-              ),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image.asset(method.asset,
-                    height: 30, width: 44, fit: BoxFit.contain),
-              ),
-            ],
-          ),
-          const Divider(height: 18),
-          _infoRow('Opérateur', method.name),
-          _infoRow('Numéro payeur', payer),
-          if (ref.isNotEmpty) _infoRow('Référence', ref),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _decide(false),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  label: const Text('Rejeter'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.red,
-                    side: const BorderSide(color: Colors.red),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _busy ? null : () => _decide(true),
-                  icon: const Icon(Icons.check_rounded, size: 18),
-                  label: const Text('Valider'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppColors.badgeOnline,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoRow(String label, String value) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Row(
-          children: [
-            SizedBox(
-                width: 110,
-                child: Text(label,
-                    style: const TextStyle(
-                        fontSize: 12.5, color: AppColors.textSecondary))),
-            Expanded(
-                child: Text(value,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w700))),
-          ],
-        ),
-      );
-
-  Future<void> _decide(bool approve) async {
-    setState(() => _busy = true);
-    final err = approve
-        ? await AdsService.instance.approvePayment(widget.ad.id)
-        : await AdsService.instance.rejectPayment(widget.ad.id);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(err ??
-          (approve
-              ? 'Paiement validé — annonce en ligne !'
-              : 'Paiement rejeté.')),
-      backgroundColor: err == null
-          ? (approve ? AppColors.primaryGreen : Colors.orange)
-          : Colors.red,
-    ));
-    if (err == null) widget.onDone();
-  }
-}
-
-/// Carte d'une demande de certification en attente de validation.
-class _CertRequestCard extends StatefulWidget {
-  final Map<String, dynamic> data;
-  final VoidCallback onDone;
-  const _CertRequestCard({required this.data, required this.onDone});
-
-  @override
-  State<_CertRequestCard> createState() => _CertRequestCardState();
-}
-
-class _CertRequestCardState extends State<_CertRequestCard> {
-  bool _busy = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = widget.data;
-    final name = (d['name'] as String?) ?? 'Utilisateur';
-    final email = (d['email'] as String?) ?? '';
-    final phone = (d['phone'] as String?) ?? '';
-    final methodId =
-        (d['certification_payment_method'] as String?) ?? 'mpesa';
-    final method = PaymentMethod.byId(methodId);
-    final payer = (d['certification_payer_number'] as String?) ?? '—';
-    final ref = (d['certification_payment_reference'] as String?) ?? '';
-    final initials = name.trim().isNotEmpty
-        ? name.trim().split(' ').map((w) => w[0]).take(2).join().toUpperCase()
-        : 'US';
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: const Color(0xFF1976D2), width: 1.2),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CircleAvatar(
-                radius: 22,
-                backgroundColor:
-                    const Color(0xFF1976D2).withValues(alpha: 0.12),
-                child: Text(initials,
-                    style: const TextStyle(
-                        color: Color(0xFF1976D2),
-                        fontWeight: FontWeight.w800,
-                        fontSize: 14)),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(Icons.verified_rounded,
-                            size: 15, color: Color(0xFF1976D2)),
-                        const SizedBox(width: 4),
-                        Flexible(
-                          child: Text(name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                  fontSize: 14,
-                                  fontWeight: FontWeight.w700)),
-                        ),
-                      ],
-                    ),
-                    if (email.isNotEmpty)
-                      Text(email,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                              fontSize: 12,
-                              color: AppColors.textSecondary)),
-                  ],
-                ),
-              ),
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image.asset(method.asset,
-                    height: 30, width: 44, fit: BoxFit.contain),
-              ),
-            ],
-          ),
-          const Divider(height: 18),
-          _infoRow('Demande', 'Badge de certification'),
-          _infoRow('Opérateur', method.name),
-          _infoRow('Numéro payeur', payer),
-          if (ref.isNotEmpty) _infoRow('Référence', ref),
-          if (phone.isNotEmpty) _infoRow('Téléphone', phone),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                child: OutlinedButton.icon(
-                  onPressed: _busy ? null : () => _decide(false),
-                  icon: const Icon(Icons.close_rounded, size: 18),
-                  label: const Text('Rejeter'),
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.red,
-                    side: const BorderSide(color: Colors.red),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ElevatedButton.icon(
-                  onPressed: _busy ? null : () => _decide(true),
-                  icon: const Icon(Icons.verified_rounded, size: 18),
-                  label: const Text('Certifier'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF1976D2),
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10)),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoRow(String label, String value) => Padding(
-        padding: const EdgeInsets.only(bottom: 4),
-        child: Row(
-          children: [
-            SizedBox(
-                width: 110,
-                child: Text(label,
-                    style: const TextStyle(
-                        fontSize: 12.5, color: AppColors.textSecondary))),
-            Expanded(
-                child: Text(value,
-                    style: const TextStyle(
-                        fontSize: 13, fontWeight: FontWeight.w700))),
-          ],
-        ),
-      );
-
-  Future<void> _decide(bool approve) async {
-    final uid = (widget.data['uid'] as String?) ?? '';
-    if (uid.isEmpty) return;
-    setState(() => _busy = true);
-    final err = approve
-        ? await CertificationService.instance.approve(uid)
-        : await CertificationService.instance.reject(uid);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-      content: Text(err ??
-          (approve
-              ? 'Utilisateur certifié !'
-              : 'Demande rejetée.')),
-      backgroundColor: err == null
-          ? (approve ? const Color(0xFF1976D2) : Colors.orange)
-          : Colors.red,
-    ));
-    if (err == null) widget.onDone();
-  }
-}
-
-/// Onglet Paramètres (prix, quota, numéros Mobile Money).
+/// Onglet Paramètres de l'application.
 class AdminSettingsTab extends StatefulWidget {
   final VoidCallback onSaved;
   const AdminSettingsTab({super.key, required this.onSaved});
@@ -994,20 +523,13 @@ class AdminSettingsTab extends StatefulWidget {
 }
 
 class _AdminSettingsTabState extends State<AdminSettingsTab> {
-  final _priceFcCtrl = TextEditingController();
-  final _priceUsdCtrl = TextEditingController();
   final _quotaCtrl = TextEditingController();
   final _welcomeCtrl = TextEditingController();
   final _periodCtrl = TextEditingController();
-  final _mpesaCtrl = TextEditingController();
-  final _orangeCtrl = TextEditingController();
-  final _airtelCtrl = TextEditingController();
-  final _certFcCtrl = TextEditingController();
-  final _certUsdCtrl = TextEditingController();
   final _validityCtrl = TextEditingController();
   final _contactWaCtrl = TextEditingController();
   final _contactAddrCtrl = TextEditingController();
-  bool _promoFreeAds = false;
+  bool _unlimited = false;
   bool _loading = true;
   bool _busy = false;
 
@@ -1020,42 +542,28 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
   Future<void> _load() async {
     final s = await SettingsService.instance.fetch(forceRefresh: true);
     if (!mounted) return;
-    _priceFcCtrl.text = s.adPriceFc.toInt().toString();
-    _priceUsdCtrl.text = s.adPriceUsd % 1 == 0
-        ? s.adPriceUsd.toInt().toString()
-        : s.adPriceUsd.toString();
     _quotaCtrl.text = s.freeAdsPerMonth.toString();
     _welcomeCtrl.text = s.welcomeFreeAds.toString();
     _periodCtrl.text = s.freeAdsPeriodDays.toString();
-    _mpesaCtrl.text = s.mpesaNumber;
-    _orangeCtrl.text = s.orangeNumber;
-    _airtelCtrl.text = s.airtelNumber;
-    _certFcCtrl.text = s.certPriceFc.toInt().toString();
-    _certUsdCtrl.text = s.certPriceUsd % 1 == 0
-        ? s.certPriceUsd.toInt().toString()
-        : s.certPriceUsd.toString();
     _validityCtrl.text = s.adValidityDays.toString();
     _contactWaCtrl.text = s.contactWhatsapp;
     _contactAddrCtrl.text = s.contactAddress;
-    _promoFreeAds = s.promoFreeAds;
+    _unlimited = s.promoFreeAds;
     setState(() => _loading = false);
   }
 
   @override
   void dispose() {
-    _priceFcCtrl.dispose();
-    _priceUsdCtrl.dispose();
-    _quotaCtrl.dispose();
-    _welcomeCtrl.dispose();
-    _periodCtrl.dispose();
-    _mpesaCtrl.dispose();
-    _orangeCtrl.dispose();
-    _airtelCtrl.dispose();
-    _certFcCtrl.dispose();
-    _certUsdCtrl.dispose();
-    _validityCtrl.dispose();
-    _contactWaCtrl.dispose();
-    _contactAddrCtrl.dispose();
+    for (final c in [
+      _quotaCtrl,
+      _welcomeCtrl,
+      _periodCtrl,
+      _validityCtrl,
+      _contactWaCtrl,
+      _contactAddrCtrl,
+    ]) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -1078,25 +586,25 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
       return;
     }
     setState(() => _busy = true);
-    // Valeurs gérées dans d'autres onglets (Publicités) : conservées.
-    final current = await SettingsService.instance.fetch(forceRefresh: true);
+    // Les valeurs non éditées ici (publicités…) sont conservées.
+    final c = await SettingsService.instance.fetch(forceRefresh: true);
     final settings = AppSettings(
-      adPriceFc: double.tryParse(_priceFcCtrl.text.trim()) ?? 5000,
-      adPriceUsd: double.tryParse(_priceUsdCtrl.text.trim()) ?? 2,
+      adPriceFc: c.adPriceFc,
+      adPriceUsd: c.adPriceUsd,
       freeAdsPerMonth: quota,
       welcomeFreeAds: welcome,
       freeAdsPeriodDays: period,
-      mpesaNumber: _mpesaCtrl.text.trim(),
-      orangeNumber: _orangeCtrl.text.trim(),
-      airtelNumber: _airtelCtrl.text.trim(),
-      certPriceFc: double.tryParse(_certFcCtrl.text.trim()) ?? 25000,
-      certPriceUsd: double.tryParse(_certUsdCtrl.text.trim()) ?? 10,
+      mpesaNumber: c.mpesaNumber,
+      orangeNumber: c.orangeNumber,
+      airtelNumber: c.airtelNumber,
+      certPriceFc: c.certPriceFc,
+      certPriceUsd: c.certPriceUsd,
       adValidityDays: validity,
       contactWhatsapp: _contactWaCtrl.text.trim(),
       contactAddress: _contactAddrCtrl.text.trim(),
-      promoFreeAds: _promoFreeAds,
-      promotionsEnabled: current.promotionsEnabled,
-      promotionsRotationSeconds: current.promotionsRotationSeconds,
+      promoFreeAds: _unlimited,
+      promotionsEnabled: c.promotionsEnabled,
+      promotionsRotationSeconds: c.promotionsRotationSeconds,
     );
     final err = await SettingsService.instance.save(settings);
     if (!mounted) return;
@@ -1116,53 +624,40 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text('Tarification des annonces',
+          const Text('Annonces',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                  child: _field(_priceFcCtrl, 'Prix (FC)',
-                      Icons.money_rounded, TextInputType.number)),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: _field(_priceUsdCtrl, 'Prix (\$)',
-                      Icons.attach_money_rounded, TextInputType.number)),
-            ],
-          ),
-          const SizedBox(height: 12),
           _field(_validityCtrl, 'Durée de validité d\'une annonce (jours)',
-              Icons.timer_outlined, TextInputType.number),
+              Icons.timer_outlined),
           const SizedBox(height: 4),
           const Text(
-            'S\'applique aux nouvelles annonces et aux renouvellements '
-            '(30 jours par défaut).',
+            'Les annonces sont mises en ligne immédiatement après publication. '
+            'Vous pouvez les retirer à tout moment depuis l\'onglet Annonces.',
             style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 20),
-          const Text('Annonces gratuites',
+          const Text('Quota d\'annonces gratuites',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           const Text(
-            'À la création du compte, l\'utilisateur reçoit des annonces '
-            'offertes. Ensuite, à chaque nouvelle période (comptée depuis '
-            'son inscription), il reçoit un nouveau quota gratuit. '
-            'Les annonces non utilisées ne sont pas reportées.',
+            'La publication est entièrement gratuite. Chaque utilisateur '
+            'dispose d\'un nombre d\'annonces par période (comptée depuis son '
+            'inscription). Quota atteint : il attend la période suivante.',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 10),
-          _field(_welcomeCtrl, 'Annonces offertes à la création du compte',
-              Icons.celebration_rounded, TextInputType.number),
+          _field(_welcomeCtrl, 'Annonces offertes à l\'inscription (1re période)',
+              Icons.celebration_rounded),
           const SizedBox(height: 12),
           Row(
             children: [
               Expanded(
-                  child: _field(_quotaCtrl, 'Gratuites / période',
-                      Icons.card_giftcard_rounded, TextInputType.number)),
+                  child: _field(_quotaCtrl, 'Annonces / période',
+                      Icons.card_giftcard_rounded)),
               const SizedBox(width: 10),
               Expanded(
                   child: _field(_periodCtrl, 'Période (jours)',
-                      Icons.event_repeat_rounded, TextInputType.number)),
+                      Icons.event_repeat_rounded)),
             ],
           ),
           const SizedBox(height: 12),
@@ -1172,15 +667,14 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
               borderRadius: BorderRadius.circular(12),
             ),
             child: SwitchListTile(
-              value: _promoFreeAds,
-              onChanged: (v) => setState(() => _promoFreeAds = v),
+              value: _unlimited,
+              onChanged: (v) => setState(() => _unlimited = v),
               activeThumbColor: AppColors.primaryGreen,
-              title: const Text('Promotion : annonces gratuites',
-                  style: TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w700)),
+              title: const Text('Publication illimitée',
+                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
               subtitle: const Text(
-                  'Pendant la promotion, toutes les annonces sont '
-                  'publiées gratuitement (quota ignoré).',
+                  'Quand c\'est activé, le quota est ignoré : chacun publie '
+                  'autant d\'annonces qu\'il veut.',
                   style: TextStyle(
                       fontSize: 11.5, color: AppColors.textSecondary)),
             ),
@@ -1190,47 +684,18 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
           const SizedBox(height: 6),
           const Text(
-            'Affichés dans le bouton « Contact » de l\'application. '
-            'Le numéro ouvre WhatsApp.',
+            'Affichés dans le bouton « Contact » de l\'application et utilisés '
+            'pour les signalements d\'annonces. Le numéro ouvre WhatsApp.',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 10),
           _field(_contactWaCtrl, 'Numéro WhatsApp (ex: +243970000000)',
-              Icons.chat_outlined, TextInputType.phone),
+              Icons.chat_outlined,
+              type: TextInputType.phone),
           const SizedBox(height: 12),
           _field(_contactAddrCtrl, 'Adresse physique',
-              Icons.location_on_outlined, TextInputType.text),
-          const SizedBox(height: 24),
-          const Text('Certification des utilisateurs',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 6),
-          const Text(
-            'Prix que paie un utilisateur pour obtenir le badge certifié.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-          ),
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              Expanded(
-                  child: _field(_certFcCtrl, 'Prix certification (FC)',
-                      Icons.verified_rounded, TextInputType.number)),
-              const SizedBox(width: 10),
-              Expanded(
-                  child: _field(_certUsdCtrl, 'Prix certification (\$)',
-                      Icons.verified_outlined, TextInputType.number)),
-            ],
-          ),
-          const SizedBox(height: 24),
-          const Text('Numéros de paiement Mobile Money',
-              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
-          const SizedBox(height: 10),
-          _moneyField(_mpesaCtrl, 'Numéro M-Pesa', 'assets/images/mpesa.png'),
-          const SizedBox(height: 12),
-          _moneyField(_orangeCtrl, 'Numéro Orange Money',
-              'assets/images/orange_money.png'),
-          const SizedBox(height: 12),
-          _moneyField(_airtelCtrl, 'Numéro Airtel Money',
-              'assets/images/airtel_money.png'),
+              Icons.location_on_outlined,
+              type: TextInputType.text),
           const SizedBox(height: 26),
           SizedBox(
             width: double.infinity,
@@ -1262,44 +727,13 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
   }
 
   Widget _field(TextEditingController c, String label, IconData icon,
-          TextInputType type) =>
+          {TextInputType type = TextInputType.number}) =>
       TextField(
         controller: c,
         keyboardType: type,
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: Icon(icon, size: 20),
-          filled: true,
-          fillColor: Colors.white,
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.inputBorder),
-          ),
-          enabledBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide: const BorderSide(color: AppColors.inputBorder),
-          ),
-          focusedBorder: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(12),
-            borderSide:
-                const BorderSide(color: AppColors.primaryGreen, width: 1.6),
-          ),
-        ),
-      );
-
-  Widget _moneyField(TextEditingController c, String label, String asset) =>
-      TextField(
-        controller: c,
-        keyboardType: TextInputType.phone,
-        decoration: InputDecoration(
-          labelText: label,
-          prefixIcon: Padding(
-            padding: const EdgeInsets.all(10),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: Image.asset(asset, width: 32, fit: BoxFit.contain),
-            ),
-          ),
           filled: true,
           fillColor: Colors.white,
           border: OutlineInputBorder(
@@ -1381,8 +815,8 @@ class _AdminManagementTabState extends State<AdminManagementTab> {
           ),
           const SizedBox(height: 6),
           const Text(
-            'Un administrateur peut gérer les annonces, valider les '
-            'paiements et modifier les paramètres. Il ne peut ni publier '
+            'Un administrateur peut gérer et retirer les annonces, les '
+            'publicités et les paramètres. Il ne peut ni publier '
             'd\'annonces, ni avoir de favoris.',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),

@@ -7,7 +7,6 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
 import 'post_ad_screen.dart';
-import 'payment_screen.dart';
 
 /// Écran "Mes annonces" : liste des annonces de l'utilisateur
 /// avec gestion du statut (vendu / occupé / indisponible),
@@ -289,7 +288,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                         ),
                       ]),
                       const SizedBox(height: 5),
-                      // ── Expiration / paiement ──
+                      // ── Expiration ──
                       Row(children: [
                         if (ad.isExpired)
                           _miniBadge('Expirée', Colors.red,
@@ -298,15 +297,6 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                           _miniBadge('${ad.daysLeft}j restants',
                               AppColors.textSecondary,
                               Icons.schedule_rounded),
-                        if (!ad.isPaid) ...[
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: _miniBadge(
-                                ad.paymentLabel,
-                                AppColors.badgeTopAd,
-                                Icons.payments_outlined),
-                          ),
-                        ],
                       ]),
                     ],
                   ),
@@ -320,9 +310,6 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
               if (ad.isExpired)
                 _actionBtn(Icons.autorenew_rounded, 'Renouveler',
                     AppColors.badgeOnline, () => _renew(ad))
-              else if (ad.paymentStatus == AdPayment.pending)
-                _actionBtn(Icons.payments_rounded, 'Payer',
-                    AppColors.accentOrange, () => _pay(ad))
               else
                 _actionBtn(Icons.swap_horiz_rounded, 'Statut',
                     AppColors.primaryGreen, () => _changeStatus(ad)),
@@ -365,12 +352,30 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
 
   /// Renouvelle une annonce expirée (durée configurée par l'admin).
   /// Un renouvellement compte comme une nouvelle publication : il utilise
-  /// une annonce gratuite du quota, sinon il est payant.
+  /// une annonce du quota ; quota atteint, il faut attendre la période suivante.
   Future<void> _renew(AdModel ad) async {
     final quota = await QuotaService.instance.status();
     final settings = await SettingsService.instance.fetch();
-    final free = quota.canPublishFree;
     if (!mounted) return;
+    if (!quota.canPublishFree) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Text('Quota atteint'),
+          content: Text('Vous avez utilisé vos ${quota.allowance} annonces '
+              'de la période. Vous pourrez renouveler cette annonce dans '
+              '${quota.daysUntilRenewal} jour${quota.daysUntilRenewal > 1 ? 's' : ''}.'),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('OK')),
+          ],
+        ),
+      );
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -380,15 +385,10 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
           SizedBox(width: 10),
           Expanded(child: Text('Renouveler l\'annonce ?')),
         ]),
-        content: Text(free
-            ? '« ${ad.title} » sera renouvelée pour '
-                '${settings.adValidityDays} jours et réapparaîtra en ligne.'
-                '${quota.promo ? '' : '\n\nCela utilise 1 de vos annonces gratuites '
-                    '(${quota.remaining} restante${quota.remaining > 1 ? 's' : ''}).'}'
-            : 'Votre quota d\'annonces gratuites est épuisé. Le '
-                'renouvellement de « ${ad.title} » coûte '
-                '${settings.priceDisplay} ; l\'annonce sera remise en ligne '
-                'après validation du paiement.'),
+        content: Text('« ${ad.title} » sera renouvelée pour '
+            '${settings.adValidityDays} jours et réapparaîtra en ligne.'
+            '${quota.promo ? '' : '\n\nCela utilise 1 annonce de votre quota '
+                '(${quota.remaining} restante${quota.remaining > 1 ? 's' : ''}).'}'),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -398,35 +398,21 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                   backgroundColor: AppColors.badgeOnline,
                   foregroundColor: Colors.white),
               onPressed: () => Navigator.pop(ctx, true),
-              child: Text(free ? 'Renouveler' : 'Renouveler et payer')),
+              child: const Text('Renouveler')),
         ],
       ),
     );
     if (ok != true) return;
-    final err = await AdsService.instance.renewAd(ad.id, needsPayment: !free);
-    if (err == null && free && !quota.promo) {
+    final err = await AdsService.instance.renewAd(ad.id);
+    if (err == null && !quota.promo) {
       await QuotaService.instance.consumeOne(quota);
     }
     if (!mounted) return;
-    if (err == null && !free) {
-      await _pay(ad);
-      return;
-    }
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(
       content: Text(err ?? 'Annonce renouvelée avec succès !'),
       backgroundColor: err == null ? AppColors.primaryGreen : Colors.red,
     ));
     if (err == null) _load();
-  }
-
-  /// Ouvre l'écran de paiement pour une annonce en attente.
-  Future<void> _pay(AdModel ad) async {
-    final done = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-          builder: (_) => PaymentScreen(adId: ad.id, adTitle: ad.title)),
-    );
-    if (done == true) _load();
   }
 
   Widget _vDivider() =>
