@@ -87,8 +87,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   // ── Validation du formulaire ─────────────────────────────────
   String? _validate() {
-    if (_phoneCtrl.text.replaceAll(RegExp(r'\D'), '').length < 9) {
-      return 'Entrez un numéro valide (ex : 0812345678).';
+    if (_fullPhone.replaceAll(RegExp(r'\D'), '').length < 12) {
+      return 'Entrez un numéro valide (9 chiffres, ex : 812345678).';
     }
     if (_mode == _Mode.signup && _nameCtrl.text.trim().length < 2) {
       return 'Entrez votre nom complet.';
@@ -116,7 +116,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     });
     if (_mode == _Mode.login) {
       final e = await AuthService.instance
-          .signInWithPhonePassword(_phoneCtrl.text, _passCtrl.text);
+          .signInWithPhonePassword(_fullPhone, _passCtrl.text);
       if (!mounted) return;
       if (e != null) return _fail(e);
       Navigator.of(context).pop(true);
@@ -132,7 +132,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     });
     try {
       final step = await AuthService.instance
-          .sendCode(_phoneCtrl.text, link: _mode == _Mode.link, resend: resend);
+          .sendCode(_fullPhone, link: _mode == _Mode.link, resend: resend);
       if (!mounted) return;
       if (step == PhoneAuthStep.done) return _afterOtp();
       setState(() {
@@ -203,7 +203,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   String get _subtitle {
     if (_codeStep) {
       return 'Entrez le code à 6 chiffres envoyé par SMS au\n'
-          '${AuthService.normalizePhone(_phoneCtrl.text)}';
+          '${AuthService.normalizePhone(_fullPhone)}';
     }
     return switch (_mode) {
       _Mode.login => 'Connectez-vous avec votre numéro et votre mot de passe.',
@@ -331,13 +331,17 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     );
   }
 
+  /// Numéro complet au format international : indicatif fixe + saisie locale.
+  String get _fullPhone =>
+      '+243${_phoneCtrl.text.replaceAll(RegExp(r'\D'), '')}';
+
   List<Widget> _formFields() => [
         if (_mode == _Mode.signup) ...[
           const _Label('Nom complet'),
           TextField(
             controller: _nameCtrl,
             textCapitalization: TextCapitalization.words,
-            decoration: _dec('Jean Mukendi', Icons.person_outline),
+            decoration: _dec('', Icons.person_outline),
           ),
           const SizedBox(height: 14),
         ],
@@ -346,9 +350,13 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
           controller: _phoneCtrl,
           keyboardType: TextInputType.phone,
           inputFormatters: [
-            FilteringTextInputFormatter.allow(RegExp(r'[\d+ ]'))
+            FilteringTextInputFormatter.digitsOnly,
+            _LocalPhoneFormatter(),
           ],
-          decoration: _dec('0812345678', Icons.phone_outlined).copyWith(
+          decoration: _dec('', Icons.phone_outlined).copyWith(
+            prefixIcon: const _PhonePrefix(),
+            prefixIconConstraints:
+                const BoxConstraints(minWidth: 0, minHeight: 0),
             helperText: _mode == _Mode.signup
                 ? 'Ce numéro servira aussi de contact WhatsApp sur vos annonces.'
                 : null,
@@ -363,7 +371,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             controller: _passCtrl,
             obscureText: _obscure,
             onSubmitted: (_) => _mode == _Mode.login ? _submitForm() : null,
-            decoration: _dec('••••••••', Icons.lock_outline).copyWith(
+            decoration: _dec('', Icons.lock_outline).copyWith(
               suffixIcon: IconButton(
                 icon: Icon(
                     _obscure
@@ -382,7 +390,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
           TextField(
             controller: _pass2Ctrl,
             obscureText: _obscure,
-            decoration: _dec('••••••••', Icons.lock_outline),
+            decoration: _dec('', Icons.lock_outline),
           ),
         ],
         if (_mode == _Mode.login)
@@ -602,7 +610,7 @@ class _EmailLoginSheetState extends State<_EmailLoginSheet> {
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
               decoration: _PhoneLoginScreenState._dec(
-                  'votre@email.com', Icons.email_outlined),
+                  '', Icons.email_outlined),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -610,7 +618,7 @@ class _EmailLoginSheetState extends State<_EmailLoginSheet> {
               obscureText: _obscure,
               onSubmitted: (_) => _submit(),
               decoration: _PhoneLoginScreenState._dec(
-                      'Mot de passe', Icons.lock_outline)
+                      '', Icons.lock_outline)
                   .copyWith(
                 suffixIcon: IconButton(
                   icon: Icon(
@@ -704,4 +712,48 @@ class _Logo extends StatelessWidget {
           ]),
         ),
       );
+}
+
+/// Indicatif pays fixe affiché à gauche du champ téléphone.
+class _PhonePrefix extends StatelessWidget {
+  const _PhonePrefix();
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(width: 14),
+        const Icon(Icons.phone_outlined, size: 20, color: AppColors.textLight),
+        const SizedBox(width: 8),
+        const Text('+243',
+            style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: AppColors.textPrimary)),
+        const SizedBox(width: 8),
+        Container(width: 1, height: 22, color: AppColors.divider),
+        const SizedBox(width: 10),
+      ],
+    );
+  }
+}
+
+/// Normalise la saisie locale d'un numéro RDC :
+/// supprime tout zéro initial (081… -> 81…) et limite à 9 chiffres.
+class _LocalPhoneFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
+    // Retire un indicatif saisi ou collé par l'utilisateur.
+    if (digits.startsWith('243')) digits = digits.substring(3);
+    // Supprime systématiquement les zéros de tête.
+    digits = digits.replaceFirst(RegExp(r'^0+'), '');
+    if (digits.length > 9) digits = digits.substring(0, 9);
+    return TextEditingValue(
+      text: digits,
+      selection: TextSelection.collapsed(offset: digits.length),
+    );
+  }
 }

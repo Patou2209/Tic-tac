@@ -421,7 +421,7 @@ class AuthService {
         return 'Ce numéro est déjà associé à un autre compte.';
       case 'missing-client-identifier':
       case 'app-not-authorized':
-        return "Application non autorisée pour l'envoi de SMS.";
+        return "Envoi de SMS indisponible : application non autorisée. Vérifiez les empreintes SHA dans Firebase.";
       default:
         return 'Erreur ($code). Réessayez.';
     }

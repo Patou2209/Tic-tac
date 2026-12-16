@@ -223,7 +223,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               TextField(
                 controller: _phoneCtrl,
                 keyboardType: TextInputType.phone,
-                decoration: _dec('0812345678', Icons.phone_outlined),
+                decoration: _dec('', Icons.phone_outlined),
               ),
               const SizedBox(height: 8),
               const Text(
