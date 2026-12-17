@@ -310,3 +310,39 @@ exports.verifyWhatsAppOtp = onCall(async (req) => {
   }
   return { ok: true, phone };
 });
+
+// ─── Webhook WhatsApp : statuts de livraison ────────────────────
+// À brancher dans l'app Meta : WhatsApp > Configuration > Webhook
+// (URL de cette fonction + jeton WHATSAPP_VERIFY_TOKEN, champ « messages »).
+// Les échecs de livraison (paiement, numéro sans WhatsApp, etc.) ne sont
+// signalés par Meta que de cette façon.
+const { onRequest } = require("firebase-functions/v2/https");
+const VERIFY_TOKEN = defineSecret("WHATSAPP_VERIFY_TOKEN");
+
+exports.whatsappWebhook = onRequest(
+  { secrets: [VERIFY_TOKEN] },
+  (req, res) => {
+    if (req.method === "GET") {
+      const ok =
+        req.query["hub.mode"] === "subscribe" &&
+        req.query["hub.verify_token"] === VERIFY_TOKEN.value();
+      return ok
+        ? res.status(200).send(req.query["hub.challenge"])
+        : res.sendStatus(403);
+    }
+    for (const entry of req.body?.entry || []) {
+      for (const change of entry.changes || []) {
+        for (const st of change.value?.statuses || []) {
+          const line = {
+            status: st.status,
+            to: String(st.recipient_id || "").replace(/\d(?=\d{4})/g, "*"),
+            errors: st.errors,
+          };
+          if (st.status === "failed") console.error("WA delivery", line);
+          else console.log("WA delivery", line);
+        }
+      }
+    }
+    res.sendStatus(200);
+  }
+);
