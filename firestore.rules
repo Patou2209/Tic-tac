@@ -88,6 +88,11 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // ─── Codes OTP WhatsApp : Cloud Functions uniquement ───────
+    match /otp_codes/{phone} {
+      allow read, write: if false;
+    }
+
     // ─── Publicités de l'accueil ──────────────────────────────
     match /promotions/{promoId} {
       allow read: if true;

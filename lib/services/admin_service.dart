@@ -54,7 +54,7 @@ class AdminService {
   }
 
   /// Donne les droits d'administration au compte inscrit avec le
-  /// numéro [phone]. La connexion se faisant par téléphone (SMS), la
+  /// numéro [phone]. La connexion se faisant par téléphone (code WhatsApp), la
   /// personne doit d'abord avoir créé son compte dans l'application.
   Future<String?> promoteByPhone(String phone) async {
     final normalized = AuthService.normalizePhone(phone);

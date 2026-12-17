@@ -316,7 +316,7 @@ class _AccountScreenState extends State<AccountScreen> {
           const Text(
               'La connexion se fait désormais avec votre numéro de '
               'téléphone. Associez-le à ce compte pour conserver vos '
-              'annonces et vous connecter par SMS.',
+              'annonces et vous connecter avec votre numéro.',
               style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
           const SizedBox(height: 10),
           SizedBox(
@@ -332,7 +332,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 if (ok == true && mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                     content: Text('Numéro associé ! Vous pourrez désormais '
-                        'vous connecter par SMS.'),
+                        'vous connecter avec votre numéro.'),
                     backgroundColor: AppColors.primaryGreen,
                   ));
                   _load();

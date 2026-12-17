@@ -8,8 +8,8 @@ import '../theme/app_theme.dart';
 ///
 /// - **Se connecter** : numéro de téléphone + mot de passe.
 /// - **Créer un compte** : nom, numéro, mot de passe, puis vérification
-///   du numéro par code SMS (OTP).
-/// - **Mot de passe oublié** : numéro, code SMS, nouveau mot de passe.
+///   du numéro par code WhatsApp (OTP).
+/// - **Mot de passe oublié** : numéro, code WhatsApp, nouveau mot de passe.
 /// - [linkMode] : associe un numéro à un ancien compte e-mail connecté.
 ///
 /// Renvoie `true` via Navigator.pop quand l'utilisateur est connecté.
@@ -31,24 +31,15 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   final _codeCtrl = TextEditingController();
 
   late _Mode _mode = widget.linkMode ? _Mode.link : _Mode.login;
-  bool _codeStep = false; // étape de saisie du code SMS
+  bool _codeStep = false; // étape de saisie du code WhatsApp
   bool _busy = false;
   bool _obscure = true;
-  bool _finishing = false;
   String? _error;
   int _resendIn = 0;
   Timer? _timer;
 
   @override
-  void initState() {
-    super.initState();
-    AuthService.instance.autoVerified.value = false;
-    AuthService.instance.autoVerified.addListener(_onAutoVerified);
-  }
-
-  @override
   void dispose() {
-    AuthService.instance.autoVerified.removeListener(_onAutoVerified);
     _timer?.cancel();
     for (final c in [_nameCtrl, _phoneCtrl, _passCtrl, _pass2Ctrl, _codeCtrl]) {
       c.dispose();
@@ -67,13 +58,6 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         _busy = false;
         _error = msg;
       });
-
-  // Android peut valider le SMS automatiquement pendant l'étape « code ».
-  void _onAutoVerified() {
-    if (AuthService.instance.autoVerified.value && mounted && _codeStep) {
-      _afterOtp();
-    }
-  }
 
   void _startResendTimer() {
     _timer?.cancel();
@@ -125,16 +109,20 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     await _sendCode();
   }
 
-  Future<void> _sendCode({bool resend = false}) async {
+  OtpPurpose get _purpose => switch (_mode) {
+        _Mode.signup => OtpPurpose.signup,
+        _Mode.reset => OtpPurpose.reset,
+        _ => OtpPurpose.link,
+      };
+
+  Future<void> _sendCode() async {
     setState(() {
       _busy = true;
       _error = null;
     });
     try {
-      final step = await AuthService.instance
-          .sendCode(_fullPhone, link: _mode == _Mode.link, resend: resend);
+      await AuthService.instance.sendCode(_fullPhone, _purpose);
       if (!mounted) return;
-      if (step == PhoneAuthStep.done) return _afterOtp();
       setState(() {
         _busy = false;
         _codeStep = true;
@@ -150,35 +138,22 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       _busy = true;
       _error = null;
     });
-    final err = await AuthService.instance
-        .verifyCode(_codeCtrl.text, link: _mode == _Mode.link);
-    if (!mounted) return;
-    if (err != null) return _fail(err);
-    await _afterOtp();
-  }
-
-  /// Après vérification du numéro par SMS.
-  Future<void> _afterOtp() async {
-    if (_finishing) return;
-    _finishing = true;
-    String? err;
-    switch (_mode) {
-      case _Mode.signup:
-        err = await AuthService.instance
-            .finishSignup(_nameCtrl.text, _passCtrl.text);
-      case _Mode.reset:
-        err = await AuthService.instance.finishPasswordReset(_passCtrl.text);
-      case _Mode.link:
-      case _Mode.login:
-        err = null;
-    }
-    _finishing = false;
+    final err = await AuthService.instance.verifyCode(
+      _fullPhone,
+      _codeCtrl.text,
+      _purpose,
+      name: _mode == _Mode.signup ? _nameCtrl.text : null,
+      password: _mode == _Mode.link ? null : _passCtrl.text,
+    );
     if (!mounted) return;
     if (err != null) {
-      setState(() {
-        _codeStep = false;
-        _codeCtrl.clear();
-      });
+      // Compte déjà existant / introuvable : retour au formulaire.
+      if (err.contains('compte')) {
+        setState(() {
+          _codeStep = false;
+          _codeCtrl.clear();
+        });
+      }
       return _fail(err);
     }
     Navigator.of(context).pop(true);
@@ -202,14 +177,14 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   String get _subtitle {
     if (_codeStep) {
-      return 'Entrez le code à 6 chiffres envoyé par SMS au\n'
+      return 'Entrez le code à 6 chiffres envoyé sur WhatsApp au\n'
           '${AuthService.normalizePhone(_fullPhone)}';
     }
     return switch (_mode) {
       _Mode.login => 'Connectez-vous avec votre numéro et votre mot de passe.',
-      _Mode.signup => 'Créez votre compte : votre numéro sera vérifié par SMS.',
+      _Mode.signup => 'Créez votre compte : votre numéro sera vérifié par WhatsApp.',
       _Mode.reset =>
-        'Choisissez un nouveau mot de passe : votre numéro sera vérifié par SMS.',
+        'Choisissez un nouveau mot de passe : votre numéro sera vérifié par WhatsApp.',
       _Mode.link =>
         'Associez votre numéro pour vous connecter par téléphone à l\'avenir.',
     };
@@ -220,8 +195,8 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     return switch (_mode) {
       _Mode.login => 'Se connecter',
       _Mode.signup => 'Créer mon compte',
-      _Mode.reset => 'Recevoir le code par SMS',
-      _Mode.link => 'Recevoir le code par SMS',
+      _Mode.reset => 'Recevoir le code sur WhatsApp',
+      _Mode.link => 'Recevoir le code sur WhatsApp',
     };
   }
 
@@ -410,7 +385,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       ];
 
   List<Widget> _codeFields() => [
-        const _Label('Code reçu par SMS'),
+        const _Label('Code reçu sur WhatsApp'),
         TextField(
           controller: _codeCtrl,
           keyboardType: TextInputType.number,
@@ -425,7 +400,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
           style: const TextStyle(
               fontSize: 24, letterSpacing: 10, fontWeight: FontWeight.w800),
           decoration:
-              _dec('••••••', Icons.sms_outlined).copyWith(counterText: ''),
+              _dec('••••••', Icons.chat_outlined).copyWith(counterText: ''),
         ),
         const SizedBox(height: 18),
       ];
@@ -449,7 +424,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             ),
             TextButton(
               onPressed:
-                  _busy || _resendIn > 0 ? null : () => _sendCode(resend: true),
+                  _busy || _resendIn > 0 ? null : _sendCode,
               child: Text(_resendIn > 0
                   ? 'Renvoyer ($_resendIn s)'
                   : 'Renvoyer le code'),
@@ -602,7 +577,7 @@ class _EmailLoginSheetState extends State<_EmailLoginSheet> {
             const SizedBox(height: 4),
             const Text(
                 'Après connexion, associez votre numéro de téléphone pour '
-                'vous connecter par SMS à l\'avenir.',
+                'vous connecter par WhatsApp à l\'avenir.',
                 style:
                     TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
             const SizedBox(height: 16),

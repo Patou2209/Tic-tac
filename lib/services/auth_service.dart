@@ -1,6 +1,6 @@
-import 'dart:async';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cloud_functions/cloud_functions.dart';
 import 'package:flutter/foundation.dart';
 
 /// Service d'authentification Firebase pour Tic-Tac.
@@ -14,130 +14,83 @@ class AuthService {
   bool get isLoggedIn => _auth.currentUser != null;
   Stream<User?> get authState => _auth.authStateChanges();
 
-  // ─── Connexion par numéro de téléphone (SMS) ────────────────────────
+  // ─── Vérification du numéro par code WhatsApp (OTP) ────────────────
+  //
+  // Le code est généré et envoyé par les Cloud Functions
+  // (functions/index.js) via l'API WhatsApp Cloud : le token WhatsApp
+  // ne quitte jamais le serveur.
 
-  String? _verificationId;
-  int? _resendToken;
-  ConfirmationResult? _webConfirmation;
+  final FirebaseFunctions _functions =
+      FirebaseFunctions.instanceFor(region: 'europe-west1');
 
-  /// Envoie un code SMS au numéro [rawPhone].
-  /// Si [link] est vrai, le numéro sera associé au compte actuellement
-  /// connecté (ancien compte e-mail) au lieu d'ouvrir une nouvelle session.
-  ///
-  /// Retourne [PhoneAuthStep.codeSent] quand le code est parti,
-  /// [PhoneAuthStep.done] si Android a validé automatiquement le SMS,
-  /// ou lève une [PhoneAuthError] avec un message en français.
-  Future<PhoneAuthStep> sendCode(String rawPhone,
-      {bool link = false, bool resend = false}) async {
+  /// Envoie un code à 6 chiffres sur le WhatsApp du numéro [rawPhone].
+  /// [purpose] : inscription, réinitialisation ou association du numéro.
+  /// Lève une [PhoneAuthError] avec un message en français.
+  Future<void> sendCode(String rawPhone, OtpPurpose purpose) async {
     final phone = normalizePhone(rawPhone);
     if (!RegExp(r'^\+\d{9,15}$').hasMatch(phone)) {
       throw const PhoneAuthError('Numéro de téléphone invalide.');
     }
     try {
-      if (kIsWeb) {
-        _webConfirmation = link
-            ? await _auth.currentUser!.linkWithPhoneNumber(phone)
-            : await _auth.signInWithPhoneNumber(phone);
-        return PhoneAuthStep.codeSent;
-      }
-
-      final completer = Completer<PhoneAuthStep>();
-      await _auth.verifyPhoneNumber(
-        phoneNumber: phone,
-        timeout: const Duration(seconds: 60),
-        forceResendingToken: resend ? _resendToken : null,
-        verificationCompleted: (cred) async {
-          // Android : SMS lu automatiquement
-          try {
-            await _applyCredential(cred, link: link);
-            if (!completer.isCompleted) {
-              completer.complete(PhoneAuthStep.done);
-            }
-            autoVerified.value = true;
-          } on FirebaseAuthException catch (e) {
-            if (!completer.isCompleted) {
-              completer.completeError(PhoneAuthError(_frMessage(e.code)));
-            }
-          }
-        },
-        verificationFailed: (e) {
-          if (!completer.isCompleted) {
-            completer.completeError(PhoneAuthError(_frMessage(e.code)));
-          }
-        },
-        codeSent: (verificationId, resendToken) {
-          _verificationId = verificationId;
-          _resendToken = resendToken;
-          if (!completer.isCompleted) {
-            completer.complete(PhoneAuthStep.codeSent);
-          }
-        },
-        codeAutoRetrievalTimeout: (verificationId) {
-          _verificationId = verificationId;
-        },
-      );
-      return completer.future;
-    } on FirebaseAuthException catch (e) {
-      throw PhoneAuthError(_frMessage(e.code));
-    } on PhoneAuthError {
-      rethrow;
+      await _functions
+          .httpsCallable('sendWhatsAppOtp')
+          .call({'phone': phone, 'purpose': purpose.name});
+    } on FirebaseFunctionsException catch (e) {
+      throw PhoneAuthError(_fnMessage(e));
     } catch (e) {
       if (kDebugMode) debugPrint('sendCode error: $e');
       throw const PhoneAuthError(
-          "Impossible d'envoyer le SMS. Vérifiez votre connexion.");
+          "Impossible d'envoyer le code WhatsApp. Vérifiez votre connexion.");
     }
   }
 
-  /// Devient vrai quand Android a validé le SMS automatiquement
-  /// (l'écran de saisie du code peut alors se fermer seul).
-  final ValueNotifier<bool> autoVerified = ValueNotifier(false);
-
-  /// Vérifie le code SMS saisi. Retourne null si succès.
-  Future<String?> verifyCode(String code, {bool link = false}) async {
-    final smsCode = code.trim();
-    if (smsCode.length < 6) return 'Entrez le code à 6 chiffres reçu par SMS.';
+  /// Vérifie le code WhatsApp et termine l'opération :
+  /// - inscription : crée le compte puis connecte l'utilisateur ;
+  /// - réinitialisation : change le mot de passe puis connecte ;
+  /// - association : ajoute le numéro au compte connecté.
+  /// Retourne null si succès, sinon un message d'erreur.
+  Future<String?> verifyCode(String rawPhone, String code, OtpPurpose purpose,
+      {String? name, String? password}) async {
+    final otp = code.trim();
+    if (!RegExp(r'^\d{6}$').hasMatch(otp)) {
+      return 'Entrez le code à 6 chiffres reçu sur WhatsApp.';
+    }
+    final phone = normalizePhone(rawPhone);
     try {
-      if (kIsWeb) {
-        if (_webConfirmation == null) return 'Demandez un nouveau code.';
-        if (link) {
-          await _webConfirmation!.confirm(smsCode);
-        } else {
-          _lastCred = await _webConfirmation!.confirm(smsCode);
-        }
-      } else {
-        if (_verificationId == null) return 'Demandez un nouveau code.';
-        final cred = PhoneAuthProvider.credential(
-            verificationId: _verificationId!, smsCode: smsCode);
-        await _applyCredential(cred, link: link);
-      }
-      if (link) await _savePhoneOnProfile();
-      return null;
-    } on FirebaseAuthException catch (e) {
-      return _frMessage(e.code);
+      await _functions.httpsCallable('verifyWhatsAppOtp').call({
+        'phone': phone,
+        'code': otp,
+        'purpose': purpose.name,
+        if (name != null) 'name': name.trim(),
+        if (password != null) 'password': password,
+      });
+    } on FirebaseFunctionsException catch (e) {
+      return _fnMessage(e);
     } catch (_) {
       return 'Vérification impossible. Réessayez.';
     }
-  }
 
-  Future<void> _applyCredential(PhoneAuthCredential cred,
-      {required bool link}) async {
-    if (link) {
-      await _auth.currentUser!.linkWithCredential(cred);
-      await _savePhoneOnProfile();
-    } else {
-      _lastCred = await _auth.signInWithCredential(cred);
+    switch (purpose) {
+      case OtpPurpose.link:
+        await _auth.currentUser?.reload();
+        await _savePhoneOnProfile();
+        return null;
+      case OtpPurpose.signup:
+      case OtpPurpose.reset:
+        final err = await signInWithPhonePassword(phone, password ?? '');
+        if (err != null) return err;
+        if (purpose == OtpPurpose.signup) return completeProfile(name ?? '');
+        return null;
     }
   }
 
-  /// Résultat de la dernière connexion par code SMS.
-  UserCredential? _lastCred;
-
-  /// Vrai si le dernier code SMS a créé un nouveau compte Firebase.
-  bool get _lastWasNewUser => _lastCred?.additionalUserInfo?.isNewUser ?? false;
-
-  bool get _hasPassword =>
-      _auth.currentUser?.providerData.any((p) => p.providerId == 'password') ??
-      false;
+  String _fnMessage(FirebaseFunctionsException e) {
+    // Les fonctions renvoient déjà des messages en français.
+    final m = e.message;
+    if (m != null && m.isNotEmpty && e.code != 'internal') return m;
+    if (e.code == 'unavailable') return 'Problème de connexion internet.';
+    return 'Erreur du serveur. Réessayez.';
+  }
 
   /// Identifiant technique associé au mot de passe : le numéro sert
   /// d'identifiant, aucun e-mail n'est envoyé à cette adresse.
@@ -146,7 +99,7 @@ class AuthService {
     return '$digits@tel.tictac.app';
   }
 
-  /// Connexion avec numéro de téléphone + mot de passe (sans SMS).
+  /// Connexion avec numéro de téléphone + mot de passe.
   Future<String?> signInWithPhonePassword(
       String rawPhone, String password) async {
     if (password.isEmpty) return 'Entrez votre mot de passe.';
@@ -166,57 +119,6 @@ class AuthService {
       }
     } catch (_) {
       return 'Erreur de connexion. Vérifiez votre réseau.';
-    }
-  }
-
-  /// Fin de l'inscription, après vérification du numéro par SMS :
-  /// associe le mot de passe au compte et crée le profil.
-  Future<String?> finishSignup(String name, String password) async {
-    final user = _auth.currentUser;
-    if (user == null) return 'Session expirée. Recommencez.';
-    if (!_lastWasNewUser && _hasPassword) {
-      await signOut();
-      return 'Un compte existe déjà avec ce numéro. Connectez-vous.';
-    }
-    try {
-      if (!_hasPassword) {
-        await user.linkWithCredential(EmailAuthProvider.credential(
-            email: phoneLoginId(user.phoneNumber ?? ''), password: password));
-      }
-      return await completeProfile(name);
-    } on FirebaseAuthException catch (e) {
-      return _frMessage(e.code);
-    } catch (_) {
-      return "Erreur lors de la création du compte. Réessayez.";
-    }
-  }
-
-  /// Fin de « Mot de passe oublié », après vérification par SMS :
-  /// enregistre le nouveau mot de passe.
-  Future<String?> finishPasswordReset(String newPassword) async {
-    final user = _auth.currentUser;
-    if (user == null) return 'Session expirée. Recommencez.';
-    if (_lastWasNewUser) {
-      // Le code SMS a créé un compte vide : aucun compte n'existait.
-      try {
-        await user.delete();
-      } catch (_) {}
-      await signOut();
-      return 'Aucun compte associé à ce numéro. Créez un compte.';
-    }
-    try {
-      if (_hasPassword) {
-        await user.updatePassword(newPassword);
-      } else {
-        await user.linkWithCredential(EmailAuthProvider.credential(
-            email: phoneLoginId(user.phoneNumber ?? ''),
-            password: newPassword));
-      }
-      return null;
-    } on FirebaseAuthException catch (e) {
-      return _frMessage(e.code);
-    } catch (_) {
-      return 'Impossible de changer le mot de passe. Réessayez.';
     }
   }
 
@@ -333,10 +235,6 @@ class AuthService {
   }
 
   Future<void> signOut() {
-    _verificationId = null;
-    _webConfirmation = null;
-    _lastCred = null;
-    autoVerified.value = false;
     clearAdminCache();
     return _auth.signOut();
   }
@@ -401,35 +299,23 @@ class AuthService {
       case 'operation-not-allowed':
         return "Ce mode de connexion n'est pas activé dans Firebase "
             "(Authentication > Sign-in method).";
-      case 'billing-not-enabled':
-        return "L'envoi de SMS nécessite le forfait Blaze de Firebase.";
       case 'requires-recent-login':
-        return 'Session expirée. Recommencez la vérification par SMS.';
+        return 'Session expirée. Reconnectez-vous.';
       case 'network-request-failed':
         return 'Problème de connexion internet.';
       case 'invalid-phone-number':
         return 'Numéro de téléphone invalide.';
-      case 'invalid-verification-code':
-        return 'Code incorrect. Vérifiez le SMS reçu.';
-      case 'session-expired':
-      case 'code-expired':
-        return 'Code expiré. Demandez un nouveau code.';
-      case 'quota-exceeded':
-        return 'Trop de SMS envoyés. Réessayez plus tard.';
       case 'credential-already-in-use':
       case 'provider-already-linked':
         return 'Ce numéro est déjà associé à un autre compte.';
-      case 'missing-client-identifier':
-      case 'app-not-authorized':
-        return "Envoi de SMS indisponible : application non autorisée. Vérifiez les empreintes SHA dans Firebase.";
       default:
         return 'Erreur ($code). Réessayez.';
     }
   }
 }
 
-/// Étape du flux de connexion par téléphone.
-enum PhoneAuthStep { codeSent, done }
+/// Opération pour laquelle un code WhatsApp est demandé.
+enum OtpPurpose { signup, reset, link }
 
 /// Erreur lisible (en français) du flux de connexion par téléphone.
 class PhoneAuthError implements Exception {
