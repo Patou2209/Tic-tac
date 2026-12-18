@@ -77,8 +77,19 @@ class AuthService {
         return null;
       case OtpPurpose.signup:
       case OtpPurpose.reset:
-        final err = await signInWithPhonePassword(phone, password ?? '');
-        if (err != null) return err;
+        // Juste après le changement de mot de passe, Firebase peut refuser
+        // le premier jeton (validSince arrondi à la seconde) : on réessaie.
+        String? err;
+        for (var i = 0; i < 3; i++) {
+          if (i > 0) await Future.delayed(Duration(milliseconds: 1500 * i));
+          err = await signInWithPhonePassword(phone, password ?? '');
+          if (err == null) break;
+        }
+        if (err != null) {
+          return purpose == OtpPurpose.reset
+              ? 'Mot de passe modifié. Connectez-vous avec le nouveau mot de passe.'
+              : err;
+        }
         if (purpose == OtpPurpose.signup) return completeProfile(name ?? '');
         return null;
     }
@@ -115,6 +126,7 @@ class AuthService {
         case 'invalid-email':
           return 'Numéro ou mot de passe incorrect.';
         default:
+          if (kDebugMode) debugPrint('signIn ${e.code}: ${e.message}');
           return _frMessage(e.code);
       }
     } catch (_) {
@@ -308,6 +320,9 @@ class AuthService {
       case 'credential-already-in-use':
       case 'provider-already-linked':
         return 'Ce numéro est déjà associé à un autre compte.';
+      case 'unknown':
+      case 'user-token-expired':
+        return 'Connexion momentanément impossible. Réessayez.';
       default:
         return 'Erreur ($code). Réessayez.';
     }

@@ -147,6 +147,13 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     );
     if (!mounted) return;
     if (err != null) {
+      // Mot de passe déjà changé mais connexion auto refusée :
+      // on bascule sur l'écran de connexion (le code est consommé).
+      if (_mode == _Mode.reset && err.startsWith('Mot de passe modifié')) {
+        _setMode(_Mode.login);
+        _pass2Ctrl.clear();
+        return _fail(err);
+      }
       // Compte déjà existant / introuvable : retour au formulaire.
       if (err.contains('compte')) {
         setState(() {

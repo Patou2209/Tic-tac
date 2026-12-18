@@ -292,8 +292,10 @@ exports.verifyWhatsAppOtp = onCall(async (req) => {
       ...(user.phoneNumber ? {} : { phoneNumber: phone }),
     });
     await keepLegacyEmail(user, phone);
-    // Déconnecte les autres appareils.
-    await auth().revokeRefreshTokens(user.uid);
+    // Pas de revokeRefreshTokens ici : le changement de mot de passe
+    // invalide déjà les autres sessions, et une révocation explicite rend
+    // invalide la connexion que l'application fait juste après
+    // (« Erreur (unknown) » / user-token-expired sur Android).
   } else {
     // L'identifiant devient le numéro : le mot de passe actuel du compte
     // sert désormais à la connexion « téléphone + mot de passe ».
