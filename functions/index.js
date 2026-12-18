@@ -251,6 +251,48 @@ async function consumeCode(phone, code, purpose, uid) {
   }
 }
 
+// ─── Nouveau mot de passe après vérification du code ────────────
+
+exports.resetPasswordWithTicket = onCall(async (req) => {
+  const phone = normalizePhone(req.data?.phone);
+  const ticket = String(req.data?.ticket || "");
+  const password = String(req.data?.password || "");
+  if (password.length < 6) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Mot de passe : 6 caractères minimum."
+    );
+  }
+  const ref = db().collection("otp_codes").doc(phone);
+  const uid = await db().runTransaction(async (tx) => {
+    const d = (await tx.get(ref)).data() || {};
+    const ok =
+      /^[0-9a-f]{48}$/.test(ticket) &&
+      d.ticketHash &&
+      Date.now() <= d.ticketExpiresAt &&
+      crypto.timingSafeEqual(
+        Buffer.from(d.ticketHash, "hex"),
+        Buffer.from(hashCode(phone, ticket), "hex")
+      );
+    if (!ok) {
+      throw new HttpsError(
+        "deadline-exceeded",
+        "Vérification expirée. Recommencez « Mot de passe oublié »."
+      );
+    }
+    tx.update(ref, { ticketHash: null, ticketUid: null });
+    return d.ticketUid;
+  });
+  const user = await auth().getUser(uid);
+  await auth().updateUser(uid, {
+    password,
+    email: loginEmail(phone),
+    ...(user.phoneNumber ? {} : { phoneNumber: phone }),
+  });
+  await keepLegacyEmail(user, phone);
+  return { ok: true };
+});
+
 /** Conserve l'ancien e-mail (comptes créés avant la connexion par numéro). */
 async function keepLegacyEmail(user, phone) {
   if (!user.email || user.email === loginEmail(phone)) return;
@@ -268,7 +310,7 @@ exports.verifyWhatsAppOtp = onCall(async (req) => {
   if (!/^\d{6}$/.test(code)) {
     throw new HttpsError("invalid-argument", "Entrez le code à 6 chiffres.");
   }
-  if (purpose !== "link" && String(password || "").length < 6) {
+  if (purpose === "signup" && String(password || "").length < 6) {
     throw new HttpsError(
       "invalid-argument",
       "Mot de passe : 6 caractères minimum."
@@ -285,17 +327,36 @@ exports.verifyWhatsAppOtp = onCall(async (req) => {
       password,
       displayName: String(name || "").trim().slice(0, 80) || undefined,
     });
-  } else if (purpose === "reset") {
+  } else if (purpose === "reset" && password) {
+    // Compatibilité app ≤ 1.8.0 : mot de passe envoyé avec le code.
+    if (String(password).length < 6) {
+      throw new HttpsError(
+        "invalid-argument",
+        "Mot de passe : 6 caractères minimum."
+      );
+    }
     await auth().updateUser(user.uid, {
       password,
       email: loginEmail(phone),
       ...(user.phoneNumber ? {} : { phoneNumber: phone }),
     });
     await keepLegacyEmail(user, phone);
-    // Pas de revokeRefreshTokens ici : le changement de mot de passe
-    // invalide déjà les autres sessions, et une révocation explicite rend
-    // invalide la connexion que l'application fait juste après
-    // (« Erreur (unknown) » / user-token-expired sur Android).
+  } else if (purpose === "reset") {
+    // Code bon : on délivre un ticket à usage unique (10 min) qui permet
+    // ensuite de choisir le nouveau mot de passe (resetPasswordWithTicket).
+    const ticket = crypto.randomBytes(24).toString("hex");
+    await db()
+      .collection("otp_codes")
+      .doc(phone)
+      .set(
+        {
+          ticketHash: hashCode(phone, ticket),
+          ticketUid: user.uid,
+          ticketExpiresAt: Date.now() + CODE_TTL_MS,
+        },
+        { merge: true }
+      );
+    return { ok: true, phone, ticket };
   } else {
     // L'identifiant devient le numéro : le mot de passe actuel du compte
     // sert désormais à la connexion « téléphone + mot de passe ».

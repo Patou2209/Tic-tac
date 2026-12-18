@@ -57,13 +57,17 @@ class AuthService {
     }
     final phone = normalizePhone(rawPhone);
     try {
-      await _functions.httpsCallable('verifyWhatsAppOtp').call({
+      final res = await _functions.httpsCallable('verifyWhatsAppOtp').call({
         'phone': phone,
         'code': otp,
         'purpose': purpose.name,
         if (name != null) 'name': name.trim(),
         if (password != null) 'password': password,
       });
+      if (purpose == OtpPurpose.reset) {
+        _resetTicket = (res.data as Map?)?['ticket'] as String?;
+        if (_resetTicket == null) return 'Vérification impossible. Réessayez.';
+      }
     } on FirebaseFunctionsException catch (e) {
       return _fnMessage(e);
     } catch (_) {
@@ -75,24 +79,56 @@ class AuthService {
         await _auth.currentUser?.reload();
         await _savePhoneOnProfile();
         return null;
-      case OtpPurpose.signup:
       case OtpPurpose.reset:
-        // Juste après le changement de mot de passe, Firebase peut refuser
-        // le premier jeton (validSince arrondi à la seconde) : on réessaie.
-        String? err;
-        for (var i = 0; i < 3; i++) {
-          if (i > 0) await Future.delayed(Duration(milliseconds: 1500 * i));
-          err = await signInWithPhonePassword(phone, password ?? '');
-          if (err == null) break;
-        }
-        if (err != null) {
-          return purpose == OtpPurpose.reset
-              ? 'Mot de passe modifié. Connectez-vous avec le nouveau mot de passe.'
-              : err;
-        }
-        if (purpose == OtpPurpose.signup) return completeProfile(name ?? '');
+        // Le nouveau mot de passe est demandé ensuite
+        // (voir [completePasswordReset]).
         return null;
+      case OtpPurpose.signup:
+        final err = await _signInWithRetry(phone, password ?? '');
+        if (err != null) return err;
+        return completeProfile(name ?? '');
     }
+  }
+
+  /// Ticket délivré par le serveur après un code « mot de passe oublié » valide.
+  String? _resetTicket;
+
+  /// Dernière étape de « Mot de passe oublié » (numéro déjà vérifié) :
+  /// enregistre le nouveau mot de passe puis connecte l'utilisateur.
+  Future<String?> completePasswordReset(
+      String rawPhone, String newPassword) async {
+    final ticket = _resetTicket;
+    if (ticket == null) {
+      return 'Vérification expirée. Recommencez « Mot de passe oublié ».';
+    }
+    final phone = normalizePhone(rawPhone);
+    try {
+      await _functions
+          .httpsCallable('resetPasswordWithTicket')
+          .call({'phone': phone, 'ticket': ticket, 'password': newPassword});
+      _resetTicket = null;
+    } on FirebaseFunctionsException catch (e) {
+      if (e.code == 'deadline-exceeded') _resetTicket = null;
+      return _fnMessage(e);
+    } catch (_) {
+      return 'Impossible de changer le mot de passe. Réessayez.';
+    }
+    final err = await _signInWithRetry(phone, newPassword);
+    return err == null
+        ? null
+        : 'Mot de passe modifié. Connectez-vous avec le nouveau mot de passe.';
+  }
+
+  /// Juste après une modification du compte, Firebase peut refuser le
+  /// premier jeton (validSince arrondi à la seconde) : on réessaie.
+  Future<String?> _signInWithRetry(String phone, String password) async {
+    String? err;
+    for (var i = 0; i < 3; i++) {
+      if (i > 0) await Future.delayed(Duration(milliseconds: 1500 * i));
+      err = await signInWithPhonePassword(phone, password);
+      if (err == null) return null;
+    }
+    return err;
   }
 
   String _fnMessage(FirebaseFunctionsException e) {

@@ -32,6 +32,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   late _Mode _mode = widget.linkMode ? _Mode.link : _Mode.login;
   bool _codeStep = false; // étape de saisie du code WhatsApp
+  bool _newPassStep = false; // mot de passe oublié : numéro vérifié
   bool _busy = false;
   bool _obscure = true;
   String? _error;
@@ -50,6 +51,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
   void _setMode(_Mode m) => setState(() {
         _mode = m;
         _codeStep = false;
+        _newPassStep = false;
         _error = null;
         _codeCtrl.clear();
       });
@@ -80,13 +82,16 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     if (_mode == _Mode.login && _passCtrl.text.isEmpty) {
       return 'Entrez votre mot de passe.';
     }
-    if (_mode == _Mode.signup || _mode == _Mode.reset) {
-      if (_passCtrl.text.length < 6) {
-        return 'Mot de passe : 6 caractères minimum.';
-      }
-      if (_passCtrl.text != _pass2Ctrl.text) {
-        return 'Les mots de passe ne correspondent pas.';
-      }
+    if (_mode == _Mode.signup) return _validatePasswords();
+    return null;
+  }
+
+  String? _validatePasswords() {
+    if (_passCtrl.text.length < 6) {
+      return 'Mot de passe : 6 caractères minimum.';
+    }
+    if (_passCtrl.text != _pass2Ctrl.text) {
+      return 'Les mots de passe ne correspondent pas.';
     }
     return null;
   }
@@ -143,17 +148,10 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       _codeCtrl.text,
       _purpose,
       name: _mode == _Mode.signup ? _nameCtrl.text : null,
-      password: _mode == _Mode.link ? null : _passCtrl.text,
+      password: _mode == _Mode.signup ? _passCtrl.text : null,
     );
     if (!mounted) return;
     if (err != null) {
-      // Mot de passe déjà changé mais connexion auto refusée :
-      // on bascule sur l'écran de connexion (le code est consommé).
-      if (_mode == _Mode.reset && err.startsWith('Mot de passe modifié')) {
-        _setMode(_Mode.login);
-        _pass2Ctrl.clear();
-        return _fail(err);
-      }
       // Compte déjà existant / introuvable : retour au formulaire.
       if (err.contains('compte')) {
         setState(() {
@@ -163,8 +161,20 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       }
       return _fail(err);
     }
+    if (_mode == _Mode.reset) {
+      // Numéro vérifié : on demande maintenant le nouveau mot de passe.
+      _timer?.cancel();
+      _passCtrl.clear();
+      _pass2Ctrl.clear();
+      setState(() {
+        _busy = false;
+        _codeStep = false;
+        _newPassStep = true;
+      });
+      return;
+    }
     Navigator.of(context).pop(true);
-    if (_mode == _Mode.signup || _mode == _Mode.reset) {
+    if (_mode == _Mode.signup) {
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text(_mode == _Mode.signup
             ? 'Bienvenue sur Tic-Tac ! Votre compte est créé.'
@@ -172,6 +182,34 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
         backgroundColor: AppColors.primaryGreen,
       ));
     }
+  }
+
+  /// Mot de passe oublié, dernière étape : enregistre le nouveau mot de passe.
+  Future<void> _submitNewPassword() async {
+    final v = _validatePasswords();
+    if (v != null) return setState(() => _error = v);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final err = await AuthService.instance
+        .completePasswordReset(_fullPhone, _passCtrl.text);
+    if (!mounted) return;
+    if (err != null) {
+      if (err.startsWith('Mot de passe modifié')) {
+        _setMode(_Mode.login); // connexion auto refusée : connexion manuelle
+        _passCtrl.clear();
+        _pass2Ctrl.clear();
+      } else if (err.startsWith('Vérification expirée')) {
+        _setMode(_Mode.reset); // ticket expiré : on recommence
+      }
+      return _fail(err);
+    }
+    Navigator.of(context).pop(true);
+    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+      content: Text('Mot de passe modifié. Vous êtes connecté.'),
+      backgroundColor: AppColors.primaryGreen,
+    ));
   }
 
   // ── Interface ────────────────────────────────────────────────
@@ -189,9 +227,12 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
     }
     return switch (_mode) {
       _Mode.login => 'Connectez-vous avec votre numéro et votre mot de passe.',
-      _Mode.signup => 'Créez votre compte : votre numéro sera vérifié par WhatsApp.',
-      _Mode.reset =>
-        'Choisissez un nouveau mot de passe : votre numéro sera vérifié par WhatsApp.',
+      _Mode.signup =>
+        'Créez votre compte : votre numéro sera vérifié par WhatsApp.',
+      _Mode.reset => _newPassStep
+          ? 'Numéro vérifié. Choisissez votre nouveau mot de passe.'
+          : 'Entrez votre numéro : vous recevrez un code de vérification '
+              'sur WhatsApp.',
       _Mode.link =>
         'Associez votre numéro pour vous connecter par téléphone à l\'avenir.',
     };
@@ -199,6 +240,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
 
   String get _cta {
     if (_codeStep) return 'Valider le code';
+    if (_newPassStep) return 'Enregistrer le mot de passe';
     return switch (_mode) {
       _Mode.login => 'Se connecter',
       _Mode.signup => 'Créer mon compte',
@@ -237,13 +279,21 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                       fontSize: 13.5,
                       height: 1.4)),
               const SizedBox(height: 22),
-              if (_codeStep) ..._codeFields() else ..._formFields(),
+              if (_codeStep)
+                ..._codeFields()
+              else if (_newPassStep)
+                ..._newPassFields()
+              else
+                ..._formFields(),
               if (_error != null) _errorBox(_error!),
               SizedBox(
                 height: 52,
                 child: ElevatedButton(
-                  onPressed:
-                      _busy ? null : (_codeStep ? _verifyCode : _submitForm),
+                  onPressed: _busy
+                      ? null
+                      : (_codeStep
+                          ? _verifyCode
+                          : (_newPassStep ? _submitNewPassword : _submitForm)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppColors.primaryGreen,
                     foregroundColor: Colors.white,
@@ -345,10 +395,9 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             helperMaxLines: 2,
           ),
         ),
-        if (_mode != _Mode.link) ...[
+        if (_mode == _Mode.login || _mode == _Mode.signup) ...[
           const SizedBox(height: 14),
-          _Label(
-              _mode == _Mode.reset ? 'Nouveau mot de passe' : 'Mot de passe'),
+          const _Label('Mot de passe'),
           TextField(
             controller: _passCtrl,
             obscureText: _obscure,
@@ -366,7 +415,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
             ),
           ),
         ],
-        if (_mode == _Mode.signup || _mode == _Mode.reset) ...[
+        if (_mode == _Mode.signup) ...[
           const SizedBox(height: 14),
           const _Label('Confirmer le mot de passe'),
           TextField(
@@ -389,6 +438,35 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
           )
         else
           const SizedBox(height: 18),
+      ];
+
+  List<Widget> _newPassFields() => [
+        const _Label('Nouveau mot de passe'),
+        TextField(
+          controller: _passCtrl,
+          obscureText: _obscure,
+          autofocus: true,
+          decoration: _dec('', Icons.lock_outline).copyWith(
+            suffixIcon: IconButton(
+              icon: Icon(
+                  _obscure
+                      ? Icons.visibility_outlined
+                      : Icons.visibility_off_outlined,
+                  size: 20,
+                  color: AppColors.textLight),
+              onPressed: () => setState(() => _obscure = !_obscure),
+            ),
+          ),
+        ),
+        const SizedBox(height: 14),
+        const _Label('Confirmer le mot de passe'),
+        TextField(
+          controller: _pass2Ctrl,
+          obscureText: _obscure,
+          onSubmitted: (_) => _busy ? null : _submitNewPassword(),
+          decoration: _dec('', Icons.lock_outline),
+        ),
+        const SizedBox(height: 18),
       ];
 
   List<Widget> _codeFields() => [
@@ -430,8 +508,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
               child: const Text('Modifier le numéro'),
             ),
             TextButton(
-              onPressed:
-                  _busy || _resendIn > 0 ? null : _sendCode,
+              onPressed: _busy || _resendIn > 0 ? null : _sendCode,
               child: Text(_resendIn > 0
                   ? 'Renvoyer ($_resendIn s)'
                   : 'Renvoyer le code'),
@@ -591,17 +668,15 @@ class _EmailLoginSheetState extends State<_EmailLoginSheet> {
             TextField(
               controller: _emailCtrl,
               keyboardType: TextInputType.emailAddress,
-              decoration: _PhoneLoginScreenState._dec(
-                  '', Icons.email_outlined),
+              decoration: _PhoneLoginScreenState._dec('', Icons.email_outlined),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: _passCtrl,
               obscureText: _obscure,
               onSubmitted: (_) => _submit(),
-              decoration: _PhoneLoginScreenState._dec(
-                      '', Icons.lock_outline)
-                  .copyWith(
+              decoration:
+                  _PhoneLoginScreenState._dec('', Icons.lock_outline).copyWith(
                 suffixIcon: IconButton(
                   icon: Icon(
                       _obscure
