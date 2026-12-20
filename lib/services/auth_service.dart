@@ -162,7 +162,24 @@ class AuthService {
         case 'invalid-email':
           return 'Numéro ou mot de passe incorrect.';
         default:
-          if (kDebugMode) debugPrint('signIn ${e.code}: ${e.message}');
+          final detail = e.message ?? '';
+          if (kDebugMode) debugPrint('signIn ${e.code}: $detail');
+          // Firebase masque certaines causes sous le code 'unknown' :
+          // on inspecte le message brut pour afficher la vraie raison.
+          if (detail.contains('PERMISSION_DENIED') ||
+              detail.contains('ACCESS_DENIED') ||
+              detail.contains('API key not valid') ||
+              detail.contains('requests-to-this-api')) {
+            return "Cette version de l'application n'est pas autorisée à se "
+                "connecter (clé API restreinte). Contactez le support.";
+          }
+          if (detail.contains('INVALID_LOGIN_CREDENTIALS') ||
+              detail.contains('INVALID_PASSWORD')) {
+            return 'Numéro ou mot de passe incorrect.';
+          }
+          if (detail.contains('network') || detail.contains('NETWORK')) {
+            return 'Problème de connexion internet.';
+          }
           return _frMessage(e.code);
       }
     } catch (_) {
@@ -356,9 +373,15 @@ class AuthService {
       case 'credential-already-in-use':
       case 'provider-already-linked':
         return 'Ce numéro est déjà associé à un autre compte.';
-      case 'unknown':
       case 'user-token-expired':
-        return 'Connexion momentanément impossible. Réessayez.';
+        return 'Session expirée. Reconnectez-vous.';
+      case 'app-not-authorized':
+      case 'api-key-not-valid':
+      case 'permission-denied':
+        return "Cette version de l'application n'est pas autorisée à se "
+            "connecter (clé API restreinte). Contactez le support.";
+      case 'unknown':
+        return 'Connexion impossible. Vérifiez votre réseau puis réessayez.';
       default:
         return 'Erreur ($code). Réessayez.';
     }
