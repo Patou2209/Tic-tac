@@ -528,13 +528,23 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
       if (_mode == _Mode.login) ...[
         const SizedBox(height: 18),
         Center(
-          child: TextButton(
+          child: TextButton.icon(
             onPressed: _busy ? null : _openEmailLogin,
-            child: const Text('Ancien compte avec e-mail ? Se connecter',
+            icon: const Icon(Icons.admin_panel_settings_outlined,
+                size: 18, color: AppColors.primaryGreen),
+            label: const Text('Portail Admin',
                 style: TextStyle(
-                    fontSize: 12.5,
-                    color: AppColors.textSecondary,
-                    decoration: TextDecoration.underline)),
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 0.2,
+                    color: AppColors.primaryGreen)),
+            style: TextButton.styleFrom(
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
           ),
         ),
       ],

@@ -62,11 +62,14 @@ class _AccountScreenState extends State<AccountScreen> {
   @override
   Widget build(BuildContext context) {
     final user = AuthService.instance.currentUser;
-    final name = _profile?['name'] as String? ??
-        user?.displayName ??
-        user?.email?.split('@').first ??
-        'Utilisateur';
-    final email = user?.email ?? '';
+    final rawName = _profile?['name'] as String? ?? user?.displayName ?? '';
+    // Jamais l'identifiant technique en guise de nom : on retombe sur
+    // un libellé neutre si le profil n'a pas encore de nom renseigné.
+    final name = rawName.trim().isNotEmpty ? rawName : 'Utilisateur';
+    // L'e-mail technique (<numero>@tel.tictac.app) sert uniquement
+    // d'identifiant interne : il ne doit jamais etre montre a l'utilisateur.
+    final rawEmail = user?.email ?? '';
+    final email = rawEmail.endsWith('@tel.tictac.app') ? '' : rawEmail;
     final role = _profile?['role'] as String? ?? 'user';
     final phone = _profile?['phone'] as String? ?? user?.phoneNumber ?? '';
 

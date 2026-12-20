@@ -1,7 +1,7 @@
 name: tictac_app
 description: Tic-Tac - Petites annonces classées marketplace C2C/C2B
 publish_to: 'none'
-version: 1.8.2+16
+version: 1.8.3+17
 
 environment:
   sdk: '>=3.0.0 <4.0.0'
