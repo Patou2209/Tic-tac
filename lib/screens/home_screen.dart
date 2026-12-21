@@ -257,23 +257,23 @@ class _HomeScreenState extends State<HomeScreen> {
             },
             color: AppColors.primaryGreen,
             child: SingleChildScrollView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _buildHero(),
-                _buildStatsBar(),
-                _buildCategoriesSection(),
-                PromoBanner(key: _promoKey),
-                _buildTopAdsSection(),
-                _buildRecentHeader(),
-                _buildRecentGrid(),
-                _buildSafetyCard(),
-                _buildDownloadBanner(),
-                const SizedBox(height: 88),
-              ],
+              physics: const AlwaysScrollableScrollPhysics(),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  _buildHero(),
+                  _buildStatsBar(),
+                  _buildCategoriesSection(),
+                  PromoBanner(key: _promoKey),
+                  _buildTopAdsSection(),
+                  _buildRecentHeader(),
+                  _buildRecentGrid(),
+                  _buildSafetyCard(),
+                  _buildDownloadBanner(),
+                  const SizedBox(height: 88),
+                ],
+              ),
             ),
-          ),
           ),
         ),
       ),
@@ -305,61 +305,73 @@ class _HomeScreenState extends State<HomeScreen> {
           opacity: 0.88,
         ),
       ),
-      child: Column(
+      child: Stack(
         children: [
-          // Voile dégradé : contraste du texte sur la photo de fond,
-          // limité à la zone des slides pour ne pas assombrir la
-          // barre de recherche située en dessous.
-          Container(
-            height: 168,
-            decoration: const BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.bottomLeft,
-                end: Alignment.topRight,
-                colors: [Color(0x99062F14), Color(0x26000000)],
-                stops: [0.0, 1.0],
-              ),
-            ),
-            child: PageView.builder(
-              controller: _pageController,
-              itemCount: _banners.length,
-              onPageChanged: (i) => setState(() => _currentBannerIndex = i),
-              itemBuilder: (_, i) => _BannerSlide(data: _banners[i]),
-            ),
-          ),
-          // dot indicators
-          Padding(
-            padding: const EdgeInsets.only(bottom: 14),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(
-                _banners.length,
-                (i) => GestureDetector(
-                  onTap: () => _pageController.animateToPage(
-                    i,
-                    duration: const Duration(milliseconds: 350),
-                    curve: Curves.easeInOut,
-                  ),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 280),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: _currentBannerIndex == i ? 22 : 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: _currentBannerIndex == i
-                          ? Colors.white
-                          : Colors.white.withValues(alpha: 0.35),
-                      borderRadius: BorderRadius.circular(3),
-                    ),
+          // Voile vert sur la totalité du hero : il unifie la photo
+          // et garantit le contraste du texte blanc. Le contenu
+          // (titres, barre de recherche) se pose par-dessus.
+          Positioned.fill(
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [
+                      AppColors.primaryGreen.withValues(alpha: 0.82),
+                      const Color(0xFF074A1C).withValues(alpha: 0.70),
+                    ],
                   ),
                 ),
               ),
             ),
           ),
-          // Search bar
-          Padding(
-            padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
-            child: TicTacSearchBar(onSearch: _openSearch),
+          Column(
+            children: [
+              SizedBox(
+                height: 168,
+                child: PageView.builder(
+                  controller: _pageController,
+                  itemCount: _banners.length,
+                  onPageChanged: (i) => setState(() => _currentBannerIndex = i),
+                  itemBuilder: (_, i) => _BannerSlide(data: _banners[i]),
+                ),
+              ),
+              // dot indicators
+              Padding(
+                padding: const EdgeInsets.only(bottom: 14),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(
+                    _banners.length,
+                    (i) => GestureDetector(
+                      onTap: () => _pageController.animateToPage(
+                        i,
+                        duration: const Duration(milliseconds: 350),
+                        curve: Curves.easeInOut,
+                      ),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 280),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: _currentBannerIndex == i ? 22 : 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                          color: _currentBannerIndex == i
+                              ? Colors.white
+                              : Colors.white.withValues(alpha: 0.35),
+                          borderRadius: BorderRadius.circular(3),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              // Search bar
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 20),
+                child: TicTacSearchBar(onSearch: _openSearch),
+              ),
+            ],
           ),
         ],
       ),
@@ -388,7 +400,8 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: const BoxDecoration(
         color: Colors.white,
         boxShadow: [
-          BoxShadow(color: Color(0x0A000000), blurRadius: 4, offset: Offset(0, 2)),
+          BoxShadow(
+              color: Color(0x0A000000), blurRadius: 4, offset: Offset(0, 2)),
         ],
       ),
       child: IntrinsicHeight(
@@ -399,12 +412,10 @@ class _HomeScreenState extends State<HomeScreen> {
             // en dessous, le chiffre dessert la crédibilité du marché.
             if (_statSellers >= _kSellersDisplayThreshold) ...[
               const _VDivider(),
-              _StatCell(
-                  value: _formatStat(_statSellers), label: 'Vendeurs'),
+              _StatCell(value: _formatStat(_statSellers), label: 'Vendeurs'),
             ],
             const _VDivider(),
-            _StatCell(
-                value: '${sampleCategories.length}', label: 'Catégories'),
+            _StatCell(value: '${sampleCategories.length}', label: 'Catégories'),
           ],
         ),
       ),
@@ -438,8 +449,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     const SizedBox(height: 2),
                     Text('Trouvez exactement ce qu\'il vous faut',
                         style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.textLight)),
+                            fontSize: 12, color: AppColors.textLight)),
                   ],
                 ),
                 if (sampleCategories.length > _kCategoriesPerRow)
@@ -543,8 +553,7 @@ class _HomeScreenState extends State<HomeScreen> {
                             letterSpacing: -0.2)),
                     Text('Sélectionnées par nos équipes',
                         style: TextStyle(
-                            fontSize: 11.5,
-                            color: AppColors.textLight)),
+                            fontSize: 11.5, color: AppColors.textLight)),
                   ],
                 ),
               ),
@@ -607,7 +616,8 @@ class _HomeScreenState extends State<HomeScreen> {
                           letterSpacing: -0.3)),
                   SizedBox(height: 2),
                   Text('À Kinshasa et partout en RDC',
-                      style: TextStyle(fontSize: 12, color: AppColors.textLight)),
+                      style:
+                          TextStyle(fontSize: 12, color: AppColors.textLight)),
                 ],
               ),
               TextButton.icon(
@@ -615,8 +625,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                        builder: (_) =>
-                            const ListingScreen(openFilters: true)),
+                        builder: (_) => const ListingScreen(openFilters: true)),
                   );
                 },
                 icon: const Icon(Icons.tune_rounded, size: 15),
@@ -654,8 +663,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (_adsError != null)
             Container(
               margin: const EdgeInsets.only(bottom: 10),
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
                 color: Colors.orange.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
@@ -724,8 +732,7 @@ class _HomeScreenState extends State<HomeScreen> {
     final ctx = _recentHeaderKey.currentContext;
     if (ctx != null) {
       Scrollable.ensureVisible(ctx,
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeInOut);
+          duration: const Duration(milliseconds: 350), curve: Curves.easeInOut);
     }
   }
 
@@ -784,8 +791,8 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(
               '${_recentAds.length} annonce${_recentAds.length > 1 ? 's' : ''} '
               '· page ${current + 1} / $count',
-              style: const TextStyle(
-                  fontSize: 11.5, color: AppColors.textLight)),
+              style:
+                  const TextStyle(fontSize: 11.5, color: AppColors.textLight)),
         ],
       ),
     );
@@ -801,8 +808,8 @@ class _HomeScreenState extends State<HomeScreen> {
       decoration: BoxDecoration(
         color: AppColors.primaryGreen.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(18),
-        border: Border.all(
-            color: AppColors.primaryGreen.withValues(alpha: 0.12)),
+        border:
+            Border.all(color: AppColors.primaryGreen.withValues(alpha: 0.12)),
       ),
       child: Column(
         children: [
@@ -832,9 +839,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     'et touchez des milliers d\'acheteurs en RDC.',
             textAlign: TextAlign.center,
             style: const TextStyle(
-                fontSize: 12.5,
-                color: AppColors.textSecondary,
-                height: 1.5),
+                fontSize: 12.5, color: AppColors.textSecondary, height: 1.5),
           ),
           if (!isAdmin) ...[
             const SizedBox(height: 18),
@@ -842,13 +847,13 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => _openPostAd(context),
               icon: const Icon(Icons.add_rounded, size: 20),
               label: const Text('Publier ma première annonce',
-                  style: TextStyle(
-                      fontSize: 13.5, fontWeight: FontWeight.w700)),
+                  style:
+                      TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.accentOrange,
                 foregroundColor: Colors.white,
-                padding: const EdgeInsets.symmetric(
-                    horizontal: 20, vertical: 12),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
               ),
@@ -866,63 +871,63 @@ class _HomeScreenState extends State<HomeScreen> {
     return GestureDetector(
       onTap: () => showSafetyTips(context),
       child: Container(
-      margin: const EdgeInsets.fromLTRB(14, 28, 14, 0),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.primaryGreen.withValues(alpha: 0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 4),
-          ),
-        ],
-        border: Border.all(
-            color: AppColors.primaryGreen.withValues(alpha: 0.15)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(18),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: AppColors.primaryGreen.withValues(alpha: 0.1),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.security_outlined,
-                  color: AppColors.primaryGreen, size: 26),
+        margin: const EdgeInsets.fromLTRB(14, 28, 14, 0),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(18),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.primaryGreen.withValues(alpha: 0.08),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
             ),
-            const SizedBox(width: 14),
-            const Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('Transactez en sécurité',
-                      style: TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.primaryGreen,
-                          letterSpacing: -0.2)),
-                  SizedBox(height: 4),
-                  Text(
-                    'Rencontrez l\'acheteur dans un lieu public. N\'envoyez jamais d\'argent avant réception.',
-                    style: TextStyle(
-                        fontSize: 12,
-                        color: AppColors.textSecondary,
-                        height: 1.5),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            const Icon(Icons.chevron_right,
-                color: AppColors.primaryGreen, size: 22),
           ],
+          border:
+              Border.all(color: AppColors.primaryGreen.withValues(alpha: 0.15)),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(18),
+          child: Row(
+            children: [
+              Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.security_outlined,
+                    color: AppColors.primaryGreen, size: 26),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('Transactez en sécurité',
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w800,
+                            color: AppColors.primaryGreen,
+                            letterSpacing: -0.2)),
+                    SizedBox(height: 4),
+                    Text(
+                      'Rencontrez l\'acheteur dans un lieu public. N\'envoyez jamais d\'argent avant réception.',
+                      style: TextStyle(
+                          fontSize: 12,
+                          color: AppColors.textSecondary,
+                          height: 1.5),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              const Icon(Icons.chevron_right,
+                  color: AppColors.primaryGreen, size: 22),
+            ],
+          ),
         ),
       ),
-    ),
     );
   }
 
@@ -975,8 +980,7 @@ class _HomeScreenState extends State<HomeScreen> {
               color: Colors.white.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.smartphone,
-                color: Colors.white, size: 32),
+            child: const Icon(Icons.smartphone, color: Colors.white, size: 32),
           ),
         ],
       ),
@@ -1014,8 +1018,8 @@ class _HomeScreenState extends State<HomeScreen> {
             }),
             if (!isAdmin) const SizedBox(width: 58),
             if (!isAdmin)
-              _NavItem(2, Icons.favorite_border_rounded,
-                  Icons.favorite_rounded, 'Favoris', _bottomNavIndex, (i) {
+              _NavItem(2, Icons.favorite_border_rounded, Icons.favorite_rounded,
+                  'Favoris', _bottomNavIndex, (i) {
                 setState(() => _bottomNavIndex = i);
                 Navigator.push(
                   context,
@@ -1025,8 +1029,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 });
               }),
             _NavItem(3, Icons.support_agent_outlined,
-                Icons.support_agent_rounded, 'Contact', _bottomNavIndex,
-                (i) {
+                Icons.support_agent_rounded, 'Contact', _bottomNavIndex, (i) {
               _openContact(context);
             }),
           ],
@@ -1068,8 +1071,7 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               const SizedBox(height: 16),
               const Text('Contactez-nous',
-                  style: TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.w800)),
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               const SizedBox(height: 4),
               const Text(
                   'Une question ? Notre équipe Tic-Tac est à votre écoute.',
@@ -1117,8 +1119,8 @@ class _HomeScreenState extends State<HomeScreen> {
                       : () => _launchContactWhatsapp(whatsapp),
                   icon: const Icon(Icons.chat_rounded, size: 20),
                   label: const Text('Nous écrire sur WhatsApp',
-                      style: TextStyle(
-                          fontSize: 15, fontWeight: FontWeight.w800)),
+                      style:
+                          TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: const Color(0xFF25D366),
                     foregroundColor: Colors.white,
@@ -1130,8 +1132,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (whatsapp.isEmpty)
                 const Padding(
                   padding: EdgeInsets.only(top: 8),
-                  child: Text(
-                      'Numéro WhatsApp non configuré pour le moment.',
+                  child: Text('Numéro WhatsApp non configuré pour le moment.',
                       style: TextStyle(
                           fontSize: 12, color: AppColors.textSecondary)),
                 ),
@@ -1249,8 +1250,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text(
-              'Un compte administrateur ne peut pas publier d\'annonces.'),
+          content:
+              Text('Un compte administrateur ne peut pas publier d\'annonces.'),
           backgroundColor: AppColors.accentOrange,
         ),
       );
@@ -1311,10 +1312,8 @@ class _AppBarTitle extends StatelessWidget {
             child: Image.asset(
               'assets/icons/logo.png',
               fit: BoxFit.contain,
-              errorBuilder: (_, __, ___) => const Icon(
-                  Icons.storefront_rounded,
-                  color: AppColors.primaryGreen,
-                  size: 18),
+              errorBuilder: (_, __, ___) => const Icon(Icons.storefront_rounded,
+                  color: AppColors.primaryGreen, size: 18),
             ),
           ),
         ),
@@ -1493,8 +1492,7 @@ class _NavItem extends StatelessWidget {
             Text(label,
                 style: TextStyle(
                     fontSize: 10,
-                    fontWeight:
-                        isActive ? FontWeight.w700 : FontWeight.w500,
+                    fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                     color: isActive
                         ? AppColors.primaryGreen
                         : AppColors.textLight)),
