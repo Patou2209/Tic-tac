@@ -66,7 +66,7 @@ class _AdCardState extends State<AdCard> {
                       ],
                       if (widget.ad.isAvailableOnline) ...[
                         const SizedBox(height: 3),
-                        _Badge('EN LIGNE', AppColors.badgeOnline),
+                        _Badge('DISPONIBLE', AppColors.badgeOnline),
                       ],
                     ],
                   ),

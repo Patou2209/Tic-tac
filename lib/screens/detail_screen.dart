@@ -418,7 +418,7 @@ class _DetailScreenState extends State<DetailScreen> {
                     ),
                   if (ad.isAvailableOnline)
                     _Badge(
-                      label: 'EN LIGNE',
+                      label: 'DISPONIBLE',
                       icon: Icons.language_rounded,
                       color: AppColors.badgeOnline,
                     ),
@@ -1343,12 +1343,47 @@ class _DetailScreenState extends State<DetailScreen> {
   }
 
   /// Partage l'annonce via WhatsApp (canal n°1 en RDC).
+  /// Référence courte et lisible de l'annonce (ex. TT-4F9A2C).
+  /// Doit rester identique à `shortRef` des Cloud Functions.
+  static String adRef(String id) {
+    final clean = id.replaceAll(RegExp(r'[^a-zA-Z0-9]'), '');
+    final tail = clean.length > 6 ? clean.substring(clean.length - 6) : clean;
+    return 'TT-${tail.toUpperCase()}';
+  }
+
+  /// Lien public de l'annonce : cette page porte les balises Open Graph
+  /// qui permettent à WhatsApp d'afficher photo, titre et description.
+  static String adLink(String id) =>
+      'https://europe-west1-tic-tac-efc69.cloudfunctions.net/adPreview/$id';
+
   Future<void> _share() async {
     final ad = widget.ad;
-    final text = Uri.encodeComponent(
-        '${ad.title} — ${ad.priceDisplay}\n📍 ${ad.location}\n\n'
-        'Vu sur Tic-Tac, la marketplace 100% congolaise. '
-        'Téléchargez l\'application pour voir l\'annonce !');
+    final ref = adRef(ad.id);
+    final link = adLink(ad.id);
+
+    // Résumé court de la description, pour un message lisible.
+    final resume = ad.description.replaceAll(RegExp(r'\s+'), ' ').trim();
+    final extrait =
+        resume.length > 140 ? '${resume.substring(0, 140)}…' : resume;
+
+    final message = StringBuffer()
+      ..writeln('Bonjour,')
+      ..writeln("J'ai trouvé cette annonce qui pourrait t'intéresser.")
+      ..writeln()
+      ..writeln('*${ad.title}*')
+      ..writeln('${ad.priceDisplay} · ${ad.location}')
+      ..writeln('Réf. $ref');
+    if (extrait.isNotEmpty) {
+      message
+        ..writeln()
+        ..writeln(extrait);
+    }
+    message
+      ..writeln()
+      ..writeln(link)
+      ..write('Vu sur Tic-Tac — Achetez & Vendez partout en RDC.');
+
+    final text = Uri.encodeComponent(message.toString());
     try {
       await launchUrl(Uri.parse('https://wa.me/?text=$text'),
           mode: LaunchMode.externalApplication);

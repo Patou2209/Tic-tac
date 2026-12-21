@@ -44,10 +44,13 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Nombre de catégories par ligne (une seule ligne affichée replié).
   static const int _kCategoriesPerRow = 4;
 
+  /// Le nombre de vendeurs n'est public qu'une fois ce palier atteint.
+  static const int _kSellersDisplayThreshold = 100;
+
   final List<_BannerData> _banners = const [
     _BannerData(
       title: 'Achetez & Vendez\npartout en RDC',
-      subtitle: 'Votre marketplace 100% congolaise',
+      subtitle: 'Votre Marché 100% Congolais',
       accent: Color(0xFFFF5733),
       icon: Icons.storefront_outlined,
       bgFrom: Color(0xFF0E6B2D),
@@ -251,16 +254,7 @@ class _HomeScreenState extends State<HomeScreen> {
               controller: _pageController,
               itemCount: _banners.length,
               onPageChanged: (i) => setState(() => _currentBannerIndex = i),
-              itemBuilder: (_, i) => _BannerSlide(
-                data: _banners[i],
-                // L'admin ne publie pas : le bouton ouvre alors la recherche.
-                onAction: AuthService.instance.isAdminSync
-                    ? () => _openSearch('', '')
-                    : () => _openPostAd(context),
-                actionLabel: AuthService.instance.isAdminSync
-                    ? 'Parcourir les annonces'
-                    : 'Publier une annonce',
-              ),
+              itemBuilder: (_, i) => _BannerSlide(data: _banners[i]),
             ),
           ),
           // dot indicators
@@ -331,8 +325,13 @@ class _HomeScreenState extends State<HomeScreen> {
         child: Row(
           children: [
             _StatCell(value: _formatStat(_statAds), label: 'Annonces'),
-            const _VDivider(),
-            _StatCell(value: _formatStat(_statSellers), label: 'Vendeurs'),
+            // Le compteur de vendeurs n'est affiché qu'à partir de 100 :
+            // en dessous, le chiffre dessert la crédibilité du marché.
+            if (_statSellers >= _kSellersDisplayThreshold) ...[
+              const _VDivider(),
+              _StatCell(
+                  value: _formatStat(_statSellers), label: 'Vendeurs'),
+            ],
             const _VDivider(),
             _StatCell(
                 value: '${sampleCategories.length}', label: 'Catégories'),
@@ -1076,8 +1075,9 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Partage l'application via WhatsApp (canal n°1 en RDC).
   Future<void> _shareApp() async {
     final text = Uri.encodeComponent(
-        'Découvre Tic-Tac, la marketplace 100% congolaise pour acheter '
-        'et vendre partout en RDC ! 🇨🇩');
+        'Découvre Tic-Tac, votre Marché 100% Congolais pour acheter '
+        'et vendre partout en RDC ! 🇨🇩\n\n'
+        'https://play.google.com/store/apps/details?id=com.tictac.annonces');
     final uri = Uri.parse('https://wa.me/?text=$text');
     try {
       await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -1288,10 +1288,7 @@ class _AppBarTitle extends StatelessWidget {
 
 class _BannerSlide extends StatelessWidget {
   final _BannerData data;
-  final VoidCallback onAction;
-  final String actionLabel;
-  const _BannerSlide(
-      {required this.data, required this.onAction, required this.actionLabel});
+  const _BannerSlide({required this.data});
 
   @override
   Widget build(BuildContext context) {
@@ -1311,56 +1308,20 @@ class _BannerSlide extends StatelessWidget {
                         fontWeight: FontWeight.w900,
                         height: 1.22,
                         letterSpacing: -0.4)),
-                const SizedBox(height: 8),
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.13),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(data.subtitle,
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w500)),
-                ),
-                const SizedBox(height: 14),
-                OutlinedButton(
-                  onPressed: onAction,
-                  style: OutlinedButton.styleFrom(
-                    foregroundColor: Colors.white,
-                    side: BorderSide(
-                        color: data.accent.withValues(alpha: 0.9), width: 1.5),
-                    backgroundColor: data.accent.withValues(alpha: 0.18),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 18, vertical: 9),
-                    shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(8)),
-                    visualDensity: VisualDensity.compact,
-                  ),
-                  child: Text(actionLabel,
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 13,
-                          color: Colors.white)),
-                ),
+                const SizedBox(height: 10),
+                Text(data.subtitle,
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.88),
+                        fontSize: 13,
+                        height: 1.35,
+                        fontWeight: FontWeight.w500,
+                        letterSpacing: 0.1)),
               ],
             ),
           ),
-          const SizedBox(width: 10),
-          Container(
-            width: 78,
-            height: 78,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.08),
-              shape: BoxShape.circle,
-              border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.12), width: 1.5),
-            ),
-            child: Icon(data.icon,
-                color: Colors.white.withValues(alpha: 0.85), size: 38),
-          ),
+          const SizedBox(width: 12),
+          Icon(Icons.shopping_basket_outlined,
+              color: Colors.white.withValues(alpha: 0.30), size: 66),
         ],
       ),
     );

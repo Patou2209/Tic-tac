@@ -4,6 +4,7 @@ import '../services/ads_service.dart';
 import '../services/admin_service.dart';
 import '../services/auth_service.dart';
 import '../services/settings_service.dart';
+import 'admin_users_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
 import 'admin_promotions_tab.dart';
@@ -182,7 +183,11 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       _statusFilter == 'expired' ? 'all' : 'expired')),
               const SizedBox(width: 10),
               _statCard('Users', '$_usersCount', Icons.group_rounded,
-                  Colors.indigo),
+                  Colors.indigo, onTap: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminUsersScreen()));
+                if (mounted) _load();
+              }),
             ],
           ),
           const SizedBox(height: 12),

@@ -409,3 +409,130 @@ exports.whatsappWebhook = onRequest(
     res.sendStatus(200);
   }
 );
+
+// ─── Page d'aperçu partageable (Open Graph) ─────────────────────
+//
+// WhatsApp, Facebook et consorts n'exécutent pas JavaScript : pour qu'un
+// lien partagé affiche photo + titre + description, il faut leur servir
+// une page HTML contenant les balises Open Graph. Cette fonction rend
+// cette page pour une annonce, puis redirige l'humain vers l'app.
+
+const escapeHtml = (v) =>
+  String(v || "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+
+/** Référence courte et lisible affichée dans le partage (ex. TT-4F9A2C). */
+const shortRef = (id) =>
+  "TT-" + String(id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
+
+exports.adPreview = onRequest(
+  { region: "europe-west1", cors: true, invoker: "public" },
+  async (req, res) => {
+    const id = String(req.path || "").split("/").filter(Boolean).pop() || "";
+    const base = `https://${req.hostname}`;
+    const pageUrl = `${base}/adPreview/${encodeURIComponent(id)}`;
+
+    let title = "Tic-Tac — Achetez & Vendez partout en RDC";
+    let description =
+      "Découvrez les petites annonces de Tic-Tac, votre Marché 100% Congolais.";
+    let image = "";
+    let price = "";
+    let location = "";
+    let ref = "";
+
+    try {
+      const snap = await db().collection("ads").doc(id).get();
+      if (snap.exists) {
+        const a = snap.data() || {};
+        ref = shortRef(id);
+        price = a.price_display || a.priceDisplay || "";
+        location = a.location || a.city || "";
+        const cat = a.category || "";
+        title = `${a.title || "Annonce"} — ${location || "RDC"} — Réf. ${ref} | Tic-Tac`;
+        const parts = [];
+        if (cat) parts.push(cat);
+        if (location) parts.push(location);
+        if (price) parts.push(price);
+        const head = parts.join(" · ");
+        const body = String(a.description || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 160);
+        description = `${head}${head && body ? " — " : ""}${body ||
+          "Découvrez cette annonce sur Tic-Tac et contactez le vendeur directement."}`;
+        const imgs = Array.isArray(a.images) ? a.images : [];
+        const first = imgs.length ? imgs[0] : a.image || "";
+        // Les data URI ne sont pas lisibles par les robots sociaux.
+        if (typeof first === "string" && first.startsWith("http")) {
+          image = first;
+        }
+      }
+    } catch (e) {
+      // On sert malgré tout une page générique plutôt qu'une erreur.
+    }
+
+    const safeTitle = escapeHtml(title);
+    const safeDesc = escapeHtml(description);
+    const safeImg = escapeHtml(image);
+
+    res.set("Cache-Control", "public, max-age=300, s-maxage=600");
+    res.status(200).send(`<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${safeTitle}</title>
+<meta name="description" content="${safeDesc}">
+<meta property="og:type" content="product">
+<meta property="og:site_name" content="Tic-Tac">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="${safeTitle}">
+<meta property="og:description" content="${safeDesc}">
+<meta property="og:url" content="${escapeHtml(pageUrl)}">
+${safeImg ? `<meta property="og:image" content="${safeImg}">
+<meta property="og:image:width" content="800">
+<meta property="og:image:height" content="800">` : ""}
+<meta name="twitter:card" content="${safeImg ? "summary_large_image" : "summary"}">
+<meta name="twitter:title" content="${safeTitle}">
+<meta name="twitter:description" content="${safeDesc}">
+${safeImg ? `<meta name="twitter:image" content="${safeImg}">` : ""}
+<style>
+ body{margin:0;font-family:-apple-system,Roboto,"Segoe UI",sans-serif;
+      background:#F5F7F5;color:#14281D;display:flex;min-height:100vh;
+      align-items:center;justify-content:center;padding:24px}
+ .card{background:#fff;border-radius:18px;max-width:420px;width:100%;
+       overflow:hidden;box-shadow:0 6px 24px rgba(0,0,0,.08)}
+ .ph{width:100%;aspect-ratio:1;object-fit:cover;display:block;background:#E8EEE9}
+ .in{padding:18px 20px 22px}
+ h1{font-size:18px;margin:0 0 6px;line-height:1.3}
+ .meta{color:#5B6B60;font-size:13.5px;margin:0 0 10px}
+ .price{color:#0E6B2D;font-weight:800;font-size:20px;margin:0 0 12px}
+ .ref{display:inline-block;background:#EFF3F0;color:#5B6B60;font-size:11.5px;
+      padding:3px 9px;border-radius:6px;margin-bottom:12px}
+ p{font-size:14px;line-height:1.5;color:#3C4B42;margin:0 0 18px}
+ a.btn{display:block;text-align:center;background:#0E6B2D;color:#fff;
+       text-decoration:none;font-weight:700;padding:14px;border-radius:12px}
+ .brand{text-align:center;color:#5B6B60;font-size:12px;margin-top:14px}
+</style>
+</head>
+<body>
+ <div class="card">
+  ${safeImg ? `<img class="ph" src="${safeImg}" alt="">` : ""}
+  <div class="in">
+   ${ref ? `<span class="ref">Réf. ${escapeHtml(ref)}</span>` : ""}
+   <h1>${safeTitle}</h1>
+   ${price ? `<div class="price">${escapeHtml(price)}</div>` : ""}
+   ${location ? `<p class="meta">📍 ${escapeHtml(location)}</p>` : ""}
+   <p>${safeDesc}</p>
+   <a class="btn" href="https://play.google.com/store/apps/details?id=com.tictac.annonces">Ouvrir dans Tic-Tac</a>
+   <div class="brand">Tic-Tac — Achetez &amp; Vendez partout en RDC</div>
+  </div>
+ </div>
+</body>
+</html>`);
+  }
+);
