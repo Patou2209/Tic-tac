@@ -1,0 +1,22 @@
+rules_version = '2';
+
+// Photos des annonces Tic-Tac.
+// Lecture publique : les annonces sont visibles de tous, et les robots
+// des réseaux sociaux doivent pouvoir charger la vignette de partage.
+// Écriture réservée aux utilisateurs connectés, dans la limite de 5 Mo
+// et uniquement pour des fichiers image.
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /ads/{adId}/{fileName} {
+      allow read: if true;
+      allow write: if request.auth != null
+                   && request.resource.size < 5 * 1024 * 1024
+                   && request.resource.contentType.matches('image/.*');
+      allow delete: if request.auth != null;
+    }
+    match /{allPaths=**} {
+      allow read: if true;
+      allow write: if false;
+    }
+  }
+}

@@ -6,6 +6,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
+import '../services/storage_service.dart';
 import '../services/quota_service.dart';
 import 'payment_screen.dart';
 import '../theme/app_theme.dart';
@@ -32,6 +33,10 @@ class _PostAdScreenState extends State<PostAdScreen> {
   final ImagePicker _picker = ImagePicker();
   final List<Uint8List> _photos = []; // photos sélectionnées (max 3)
   final List<String> _photoHashes = []; // empreintes SHA-256 (anti-doublon)
+
+  /// URL déjà sur Storage, alignées sur [_photos] : une entrée non vide
+  /// signale une photo inchangée qu'il est inutile de réenvoyer.
+  final List<String> _existingPhotoUrls = [];
 
   /// Quota d'annonces gratuites (affiché avant publication).
   FreeAdsQuota? _quota;
@@ -93,12 +98,18 @@ class _PostAdScreenState extends State<PostAdScreen> {
       if (ad.salaryMax != null) {
         _salaryMaxCtrl.text = ad.salaryMax!.toInt().toString();
       }
-      // Décoder les photos base64 existantes
+      // Recharger les photos existantes : URL Storage (nouveau format)
+      // ou base64 (annonces antérieures à la migration).
       for (final p in ad.photos) {
-        if (p.startsWith('data:image')) {
+        if (p.startsWith('http')) {
+          _existingPhotoUrls.add(p);
+          _photos.add(Uint8List(0)); // place réservée, non réenvoyée
+          _photoHashes.add('');
+        } else if (p.startsWith('data:image')) {
           try {
             final b64 = p.substring(p.indexOf(',') + 1);
             final bytes = base64Decode(b64);
+            _existingPhotoUrls.add('');
             _photos.add(bytes);
             _photoHashes.add(_hash(bytes));
           } catch (_) {}
@@ -158,6 +169,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         }
         _photos.add(bytes);
         _photoHashes.add(hash);
+        _existingPhotoUrls.add(''); // nouvelle photo : à envoyer
       }
       if (duplicates > 0 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -182,6 +194,9 @@ class _PostAdScreenState extends State<PostAdScreen> {
     setState(() {
       _photos.removeAt(index);
       _photoHashes.removeAt(index);
+      if (index < _existingPhotoUrls.length) {
+        _existingPhotoUrls.removeAt(index);
+      }
     });
   }
 
@@ -235,10 +250,38 @@ class _PostAdScreenState extends State<PostAdScreen> {
       _error = null;
     });
 
-    // Encoder les photos en data URI base64 (stockées dans Firestore)
-    final photoUris = _photos
-        .map((b) => 'data:image/jpeg;base64,${base64Encode(b)}')
-        .toList();
+    // Les photos sont envoyées sur Firebase Storage : Firestore ne
+    // conserve que leur URL publique. Documents légers, chargement
+    // rapide et vignette visible lors d'un partage WhatsApp.
+    // L'identifiant est réservé avant l'envoi pour ranger les fichiers.
+    final storageAdId =
+        widget.editAd?.id ?? AdsService.instance.newAdId();
+
+    List<String> photoUris;
+    try {
+      photoUris = await StorageService.instance.uploadAdPhotos(
+        adId: storageAdId,
+        photos: _photos,
+        existingUrls: _existingPhotoUrls,
+      );
+      if (photoUris.length < _photos.length) {
+        if (!mounted) return;
+        setState(() {
+          _busy = false;
+          _error = 'Envoi des photos incomplet. Vérifiez votre connexion '
+              'et réessayez.';
+        });
+        return;
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _error = 'Impossible d\'envoyer vos photos. '
+            'Vérifiez votre connexion et réessayez.';
+      });
+      return;
+    }
 
     // Une photo ne peut servir que pour une seule annonce
     try {
@@ -315,6 +358,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         sellerName: sellerName,
         sellerPhone: sellerPhone,
         userId: user?.uid ?? '',
+        adId: storageAdId,
         photos: photoUris,
         photoHashes: List.of(_photoHashes),
         currency: _currency,

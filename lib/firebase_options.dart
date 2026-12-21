@@ -23,7 +23,7 @@ class DefaultFirebaseOptions {
     messagingSenderId: '727888932210',
     projectId: 'tic-tac-efc69',
     authDomain: 'tic-tac-efc69.firebaseapp.com',
-    storageBucket: 'tic-tac-efc69.firebasestorage.app',
+    storageBucket: 'tictac-media-727888932210',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
@@ -31,6 +31,6 @@ class DefaultFirebaseOptions {
     appId: '1:727888932210:android:e0aa511805fa615a6801eb',
     messagingSenderId: '727888932210',
     projectId: 'tic-tac-efc69',
-    storageBucket: 'tic-tac-efc69.firebasestorage.app',
+    storageBucket: 'tictac-media-727888932210',
   );
 }
