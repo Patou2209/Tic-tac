@@ -7,6 +7,7 @@ import '../models/ad_model.dart';
 import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../services/quota_service.dart';
+import 'payment_screen.dart';
 import '../theme/app_theme.dart';
 
 /// Écran de publication / modification d'annonce.
@@ -221,10 +222,8 @@ class _PostAdScreenState extends State<PostAdScreen> {
     }
     final quantity =
         _isProduct ? (int.tryParse(_quantityCtrl.text.trim()) ?? 1) : 1;
-    if (!_isEdit && _quota != null && !_quota!.canPublishFree) {
-      setState(() => _error = _quotaExhaustedMessage(_quota!));
-      return;
-    }
+    // Quota épuisé : la publication n'est plus bloquée ici — l'annonce
+    // sera créée puis réglée depuis l'écran de paiement.
     if (_photos.length < kMinPhotos) {
       setState(() => _error =
           'Ajoutez au moins une photo de votre article avant de publier.');
@@ -267,6 +266,9 @@ class _PostAdScreenState extends State<PostAdScreen> {
     }
 
     String? err;
+    // Vrai si le quota gratuit est épuisé : l'annonce devra être payée.
+    bool payantAd = false;
+    String? nouvelleAnnonceId;
     if (_isEdit) {
       err = await AdsService.instance.updateAd(
         adId: widget.editAd!.id,
@@ -296,15 +298,11 @@ class _PostAdScreenState extends State<PostAdScreen> {
       final sellerPhone = (profile?['phone'] as String?) ?? '';
 
       // ── Quota d'annonces de la période (vérifié à nouveau ici) ──
+      // Quota épuisé : l'annonce est tout de même enregistrée, mais en
+      // attente de paiement. L'utilisateur est ensuite guidé vers l'écran
+      // de règlement Mobile Money.
       final quota = await QuotaService.instance.status();
-      if (!quota.canPublishFree) {
-        if (!mounted) return;
-        setState(() {
-          _busy = false;
-          _error = _quotaExhaustedMessage(quota);
-        });
-        return;
-      }
+      payantAd = !quota.canPublishFree;
 
       err = await AdsService.instance.publishAd(
         title: title,
@@ -320,7 +318,8 @@ class _PostAdScreenState extends State<PostAdScreen> {
         photos: photoUris,
         photoHashes: List.of(_photoHashes),
         currency: _currency,
-        paymentStatus: AdPayment.free,
+        paymentStatus:
+            payantAd ? AdPayment.pending : AdPayment.free,
         promoFree: quota.promo,
         condition: condition,
         jobType: jobType,
@@ -329,9 +328,13 @@ class _PostAdScreenState extends State<PostAdScreen> {
         quantity: quantity,
       );
 
-      // Décompter l'annonce du quota (sauf publication illimitée)
-      if (err == null && !quota.promo) {
+      // Décompter l'annonce du quota (sauf publication illimitée
+      // ou annonce payante, qui ne consomme aucun crédit gratuit).
+      if (err == null && !quota.promo && !payantAd) {
         await QuotaService.instance.consumeOne(quota);
+      }
+      if (err == null && payantAd) {
+        nouvelleAnnonceId = AdsService.instance.lastPublishedAdId;
       }
     }
 
@@ -343,6 +346,19 @@ class _PostAdScreenState extends State<PostAdScreen> {
       });
       return;
     }
+
+    // Annonce payante : on accompagne l'utilisateur vers le règlement
+    // plutôt que de le laisser devant un simple message d'erreur.
+    if (payantAd && nouvelleAnnonceId != null) {
+      Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => PaymentScreen(
+          adId: nouvelleAnnonceId!,
+          adTitle: title,
+        ),
+      ));
+      return;
+    }
+
     Navigator.of(context).pop(true);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -651,9 +667,9 @@ class _PostAdScreenState extends State<PostAdScreen> {
   }
 
   String _quotaExhaustedMessage(FreeAdsQuota q) =>
-      'Vous avez publié vos ${q.allowance} annonces de la période. '
-      'Vous pourrez publier à nouveau dans ${q.daysUntilRenewal} '
-      'jour${q.daysUntilRenewal > 1 ? 's' : ''}.';
+      'Vos ${q.allowance} annonces gratuites de la période sont utilisées. '
+      'Cette annonce sera payante — le règlement vous sera proposé '
+      'juste après la publication.';
 
   Widget _quotaBanner(FreeAdsQuota q) {
     final free = q.canPublishFree;
@@ -674,7 +690,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Row(children: [
-        Icon(free ? Icons.card_giftcard_rounded : Icons.hourglass_bottom_rounded,
+        Icon(free ? Icons.card_giftcard_rounded : Icons.payments_outlined,
             size: 18, color: color),
         const SizedBox(width: 10),
         Expanded(

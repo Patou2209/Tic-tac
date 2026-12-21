@@ -337,6 +337,10 @@ class AdsService {
         photos: photos,
         description: (data['description'] as String?) ?? '',
         sellerPhone: (data['seller_phone'] as String?) ?? '',
+        paymentMethod: (data['payment_method'] as String?) ?? '',
+        paymentPayerNumber:
+            (data['payment_payer_number'] as String?) ?? '',
+        paymentReference: (data['payment_reference'] as String?) ?? '',
         createdAt: created,
         userId: (data['user_id'] as String?) ?? '',
         status: (data['status'] as String?) ?? AdStatus.active,
