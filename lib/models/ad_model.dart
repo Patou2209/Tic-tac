@@ -77,6 +77,15 @@ class AdModel {
   final String currency; // 'FC' ou 'USD'
   final DateTime expiresAt;
   final String paymentStatus; // free | pending | reviewing | approved
+
+  /// Opérateur Mobile Money déclaré par l'annonceur (mpesa|orange|airtel).
+  final String paymentMethod;
+
+  /// Numéro depuis lequel l'annonceur déclare avoir payé.
+  final String paymentPayerNumber;
+
+  /// Référence de transaction saisie par l'annonceur.
+  final String paymentReference;
   final String condition; // '' | 'neuf' | 'occasion' (Vehicules)
   final String jobType; // '' | 'presentiel' | 'distance' | 'hybride' (Emploi)
   final int positionsCount; // nombre de postes (Emploi)
@@ -107,6 +116,9 @@ class AdModel {
     this.currency = 'FC',
     DateTime? expiresAt,
     this.paymentStatus = AdPayment.free,
+    this.paymentMethod = '',
+    this.paymentPayerNumber = '',
+    this.paymentReference = '',
     this.condition = '',
     this.jobType = '',
     this.positionsCount = 1,
@@ -127,11 +139,16 @@ class AdModel {
   bool get isPaid =>
       paymentStatus == AdPayment.free || paymentStatus == AdPayment.approved;
 
-  /// Visible en ligne pour le public : publiée immédiatement, tant
-  /// qu'elle n'est ni expirée ni retirée (statut) par l'admin.
-  /// La publication est gratuite : le statut de paiement n'est plus pris
-  /// en compte (anciennes annonces « en attente de paiement » incluses).
-  bool get isOnline => isActive && !isExpired;
+  /// Visible en ligne pour le public : l'annonce doit être active, non
+  /// expirée, et son paiement réglé — gratuite dans le quota offert, ou
+  /// validée par l'administration après vérification du Mobile Money.
+  bool get isOnline => isActive && !isExpired && isPaid;
+
+  /// Annonce créée mais pas encore visible : l'annonceur doit régler
+  /// son paiement, ou attendre la validation de l'administration.
+  bool get awaitsPayment =>
+      paymentStatus == AdPayment.pending ||
+      paymentStatus == AdPayment.reviewing;
 
   /// Jours restants avant expiration (0 si expirée)
   int get daysLeft {

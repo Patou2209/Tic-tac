@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/ad_model.dart';
 import 'settings_service.dart';
+import 'storage_service.dart';
 
 /// Service de chargement des annonces depuis Firestore.
 /// Requêtes simples (sans orderBy composé) + tri en mémoire
@@ -217,6 +219,9 @@ class AdsService {
   Future<String?> deleteAd(String adId) async {
     try {
       await _db.collection('ads').doc(adId).delete();
+      // Libérer les photos associées sur Storage (sans bloquer :
+      // une suppression de fichier qui échoue n'annule pas l'opération).
+      unawaited(StorageService.instance.deleteAdPhotos(adId));
       _cache = null;
       return null;
     } catch (e) {
@@ -337,6 +342,10 @@ class AdsService {
         photos: photos,
         description: (data['description'] as String?) ?? '',
         sellerPhone: (data['seller_phone'] as String?) ?? '',
+        paymentMethod: (data['payment_method'] as String?) ?? '',
+        paymentPayerNumber:
+            (data['payment_payer_number'] as String?) ?? '',
+        paymentReference: (data['payment_reference'] as String?) ?? '',
         createdAt: created,
         userId: (data['user_id'] as String?) ?? '',
         status: (data['status'] as String?) ?? AdStatus.active,
@@ -373,6 +382,10 @@ class AdsService {
 
   /// Publie une nouvelle annonce dans Firestore.
   /// Retourne null si succès, sinon un message d'erreur.
+  /// Réserve un identifiant d'annonce sans rien écrire : il sert à
+  /// ranger les photos sur Storage avant la création du document.
+  String newAdId() => _db.collection('ads').doc().id;
+
   Future<String?> publishAd({
     required String title,
     required String description,
@@ -394,11 +407,13 @@ class AdsService {
     int positionsCount = 1,
     double? salaryMax,
     int quantity = 1,
+    String? adId,
   }) async {
     try {
       final validityDays =
           (await SettingsService.instance.fetch()).adValidityDays;
-      final ref = await _db.collection('ads').add({
+      final ref = _db.collection('ads').doc(adId ?? newAdId());
+      await ref.set({
         'title': title.trim(),
         'description': description.trim(),
         'price': price,

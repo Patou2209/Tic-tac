@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
 import 'post_ad_screen.dart';
+import 'payment_screen.dart';
 
 /// Écran "Mes annonces" : liste des annonces de l'utilisateur
 /// avec gestion du statut (vendu / occupé / indisponible),
@@ -290,7 +291,14 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                       const SizedBox(height: 5),
                       // ── Expiration ──
                       Row(children: [
-                        if (ad.isExpired)
+                        if (ad.paymentStatus == AdPayment.pending)
+                          _miniBadge('Paiement requis',
+                              AppColors.accentOrange,
+                              Icons.payments_outlined)
+                        else if (ad.paymentStatus == AdPayment.reviewing)
+                          _miniBadge('En validation', Colors.blue,
+                              Icons.hourglass_top_rounded)
+                        else if (ad.isExpired)
                           _miniBadge('Expirée', Colors.red,
                               Icons.timer_off_rounded)
                         else
@@ -307,7 +315,10 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
           const Divider(height: 1, color: AppColors.divider),
           Row(
             children: [
-              if (ad.isExpired)
+              if (ad.paymentStatus == AdPayment.pending)
+                _actionBtn(Icons.payments_rounded, 'Payer',
+                    AppColors.accentOrange, () => _pay(ad))
+              else if (ad.isExpired)
                 _actionBtn(Icons.autorenew_rounded, 'Renouveler',
                     AppColors.badgeOnline, () => _renew(ad))
               else
@@ -353,6 +364,14 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
   /// Renouvelle une annonce expirée (durée configurée par l'admin).
   /// Un renouvellement compte comme une nouvelle publication : il utilise
   /// une annonce du quota ; quota atteint, il faut attendre la période suivante.
+  /// Ouvre l'écran de règlement d'une annonce en attente de paiement.
+  Future<void> _pay(AdModel ad) async {
+    final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => PaymentScreen(adId: ad.id, adTitle: ad.title),
+    ));
+    if (done == true && mounted) _load();
+  }
+
   Future<void> _renew(AdModel ad) async {
     final quota = await QuotaService.instance.status();
     final settings = await SettingsService.instance.fetch();

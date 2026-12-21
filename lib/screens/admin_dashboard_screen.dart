@@ -4,6 +4,7 @@ import '../services/ads_service.dart';
 import '../services/admin_service.dart';
 import '../services/auth_service.dart';
 import '../services/settings_service.dart';
+import 'admin_payments_tab.dart';
 import 'admin_users_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
@@ -34,10 +35,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   String _query = '';
   int _usersCount = 0;
 
+  /// Paiements déclarés par les annonceurs et attendant une validation.
+  int _pendingPayments = 0;
+
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 4, vsync: this);
+    _tabs = TabController(length: 5, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -62,6 +66,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       setState(() {
         _ads = results[0] as List<AdModel>;
         _usersCount = results[1] as int;
+        _pendingPayments = _ads
+            .where((a) => a.paymentStatus == AdPayment.reviewing)
+            .length;
         _loading = false;
       });
     } catch (e) {
@@ -100,6 +107,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
           tabs: [
             const Tab(text: 'Annonces'),
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Paiements'),
+                  // Pastille : nombre de paiements en attente de validation.
+                  if (_pendingPayments > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentOrange,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text('$_pendingPayments',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
             const Tab(text: 'Publicités'),
             const Tab(text: 'Admins'),
             const Tab(text: 'Paramètres'),
@@ -115,6 +147,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     controller: _tabs,
                     children: [
                       _adsTab(),
+                      AdminPaymentsTab(onChanged: _load),
                       const AdminPromotionsTab(),
                       const AdminManagementTab(),
                       AdminSettingsTab(onSaved: _load),
@@ -530,6 +563,11 @@ class AdminSettingsTab extends StatefulWidget {
 class _AdminSettingsTabState extends State<AdminSettingsTab> {
   final _quotaCtrl = TextEditingController();
   final _welcomeCtrl = TextEditingController();
+  final _priceFcCtrl = TextEditingController();
+  final _priceUsdCtrl = TextEditingController();
+  final _mpesaCtrl = TextEditingController();
+  final _orangeCtrl = TextEditingController();
+  final _airtelCtrl = TextEditingController();
   final _periodCtrl = TextEditingController();
   final _validityCtrl = TextEditingController();
   final _contactWaCtrl = TextEditingController();
@@ -549,6 +587,11 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     if (!mounted) return;
     _quotaCtrl.text = s.freeAdsPerMonth.toString();
     _welcomeCtrl.text = s.welcomeFreeAds.toString();
+    _priceFcCtrl.text = s.adPriceFc.round().toString();
+    _priceUsdCtrl.text = s.adPriceUsd.toString();
+    _mpesaCtrl.text = s.mpesaNumber;
+    _orangeCtrl.text = s.orangeNumber;
+    _airtelCtrl.text = s.airtelNumber;
     _periodCtrl.text = s.freeAdsPeriodDays.toString();
     _validityCtrl.text = s.adValidityDays.toString();
     _contactWaCtrl.text = s.contactWhatsapp;
@@ -562,6 +605,11 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     for (final c in [
       _quotaCtrl,
       _welcomeCtrl,
+      _priceFcCtrl,
+      _priceUsdCtrl,
+      _mpesaCtrl,
+      _orangeCtrl,
+      _airtelCtrl,
       _periodCtrl,
       _validityCtrl,
       _contactWaCtrl,
@@ -594,14 +642,16 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     // Les valeurs non éditées ici (publicités…) sont conservées.
     final c = await SettingsService.instance.fetch(forceRefresh: true);
     final settings = AppSettings(
-      adPriceFc: c.adPriceFc,
-      adPriceUsd: c.adPriceUsd,
+      adPriceFc:
+          double.tryParse(_priceFcCtrl.text.trim()) ?? c.adPriceFc,
+      adPriceUsd:
+          double.tryParse(_priceUsdCtrl.text.trim()) ?? c.adPriceUsd,
       freeAdsPerMonth: quota,
       welcomeFreeAds: welcome,
       freeAdsPeriodDays: period,
-      mpesaNumber: c.mpesaNumber,
-      orangeNumber: c.orangeNumber,
-      airtelNumber: c.airtelNumber,
+      mpesaNumber: _mpesaCtrl.text.trim(),
+      orangeNumber: _orangeCtrl.text.trim(),
+      airtelNumber: _airtelCtrl.text.trim(),
       certPriceFc: c.certPriceFc,
       certPriceUsd: c.certPriceUsd,
       adValidityDays: validity,
@@ -684,6 +734,52 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
                       fontSize: 11.5, color: AppColors.textSecondary)),
             ),
           ),
+          const SizedBox(height: 24),
+          const Text('Tarif d\'une annonce payante',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Montant demandé lorsque l\'annonceur a épuisé ses annonces '
+            'gratuites. Laissez un montant à 0 pour ne pas proposer '
+            'cette devise.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: _field(_priceFcCtrl, 'Prix en FC',
+                    Icons.payments_outlined,
+                    type: TextInputType.number),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _field(_priceUsdCtrl, 'Prix en \$',
+                    Icons.attach_money_rounded,
+                    type: TextInputType.number),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          const Text('Numéros de paiement Mobile Money',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Numéros sur lesquels les annonceurs envoient leur paiement. '
+            'Laissez vide un opérateur que vous n\'utilisez pas.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 10),
+          _field(_mpesaCtrl, 'M-Pesa', Icons.account_balance_wallet_outlined,
+              type: TextInputType.phone),
+          const SizedBox(height: 12),
+          _field(_orangeCtrl, 'Orange Money',
+              Icons.account_balance_wallet_outlined,
+              type: TextInputType.phone),
+          const SizedBox(height: 12),
+          _field(_airtelCtrl, 'Airtel Money',
+              Icons.account_balance_wallet_outlined,
+              type: TextInputType.phone),
           const SizedBox(height: 24),
           const Text('Contact de l\'équipe Tic-Tac',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
