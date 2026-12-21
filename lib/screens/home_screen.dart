@@ -10,6 +10,8 @@ import '../widgets/ad_card.dart';
 import '../widgets/category_grid.dart';
 import 'listing_screen.dart';
 import 'detail_screen.dart';
+import '../services/notifications_service.dart';
+import 'notifications_screen.dart';
 import 'account_screen.dart';
 import 'phone_login_screen.dart';
 import '../widgets/promo_banner.dart';
@@ -179,6 +181,54 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
               titleSpacing: 14,
               actions: [
+                // Cloche de notifications : visible seulement connecté,
+                // avec une pastille indiquant les messages non lus.
+                if (AuthService.instance.isLoggedIn)
+                  StreamBuilder<int>(
+                    stream: NotificationsService.instance.unreadCount(),
+                    builder: (context, snap) {
+                      final n = snap.data ?? 0;
+                      return IconButton(
+                        tooltip: 'Notifications',
+                        onPressed: () => Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                              builder: (_) => const NotificationsScreen()),
+                        ),
+                        icon: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            const Icon(Icons.notifications_none_rounded,
+                                color: Colors.white, size: 25),
+                            if (n > 0)
+                              Positioned(
+                                right: -3,
+                                top: -3,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 5, vertical: 1),
+                                  decoration: BoxDecoration(
+                                    color: AppColors.accentOrange,
+                                    borderRadius: BorderRadius.circular(9),
+                                    border: Border.all(
+                                        color: AppColors.primaryGreen,
+                                        width: 1.5),
+                                  ),
+                                  constraints:
+                                      const BoxConstraints(minWidth: 17),
+                                  child: Text(n > 9 ? '9+' : '$n',
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 9.5,
+                                          fontWeight: FontWeight.w800)),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
                 IconButton(
                   tooltip: 'Mon compte',
                   icon: const Icon(Icons.person_outline,
@@ -239,17 +289,37 @@ class _HomeScreenState extends State<HomeScreen> {
   // ═══════════════════════════════════════════════════════════════
   Widget _buildHero() {
     return Container(
+      // Photo de marché congolais en fond : elle ancre l'application
+      // dans son contexte réel. Un voile vert dégradé préserve le
+      // contraste du texte blanc et l'identité visuelle de Tic-Tac.
       decoration: const BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [AppColors.primaryGreen, Color(0xFF074A1C)],
         ),
+        image: DecorationImage(
+          image: AssetImage('assets/images/hero_bg.jpg'),
+          fit: BoxFit.cover,
+          alignment: Alignment.centerRight,
+          opacity: 0.30,
+        ),
       ),
       child: Column(
         children: [
-          SizedBox(
+          // Voile dégradé : contraste du texte sur la photo de fond,
+          // limité à la zone des slides pour ne pas assombrir la
+          // barre de recherche située en dessous.
+          Container(
             height: 168,
+            decoration: const BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.centerLeft,
+                end: Alignment.centerRight,
+                colors: [Color(0xF00B5F27), Color(0x4D0A5522)],
+                stops: [0.12, 1.0],
+              ),
+            ),
             child: PageView.builder(
               controller: _pageController,
               itemCount: _banners.length,

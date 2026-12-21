@@ -98,5 +98,19 @@ service cloud.firestore {
       allow read: if true;
       allow write: if isAdmin();
     }
+
+    // ─── Notifications : chacun ne voit que les siennes ───────
+    // L'admin les crée en validant ou refusant un paiement ;
+    // le destinataire peut seulement les lire et les marquer lues.
+    match /notifications/{notifId} {
+      allow read: if request.auth != null
+                  && request.auth.uid == resource.data.user_id;
+      allow create: if isAdmin();
+      allow update: if request.auth != null
+                    && request.auth.uid == resource.data.user_id
+                    && request.resource.data.diff(resource.data)
+                         .affectedKeys().hasOnly(['read']);
+      allow delete: if isAdmin();
+    }
   }
 }

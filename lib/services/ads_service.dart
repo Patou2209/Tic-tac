@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import '../models/ad_model.dart';
+import 'notifications_service.dart';
 import 'settings_service.dart';
 import 'storage_service.dart';
 
@@ -113,10 +114,18 @@ class AdsService {
   /// (Admin) Valide le paiement d'une annonce → elle passe en ligne.
   Future<String?> approvePayment(String adId) async {
     try {
+      final snap = await _db.collection('ads').doc(adId).get();
+      final data = snap.data() ?? {};
       await _db.collection('ads').doc(adId).update({
         'payment_status': AdPayment.approved,
         'payment_approved_at': FieldValue.serverTimestamp(),
       });
+      // Prévenir l'annonceur : son annonce est en ligne.
+      await NotificationsService.instance.notifyPaymentApproved(
+        userId: (data['user_id'] as String?) ?? '',
+        adId: adId,
+        adTitle: (data['title'] as String?) ?? 'votre annonce',
+      );
       _cache = null;
       return null;
     } catch (e) {
@@ -126,11 +135,22 @@ class AdsService {
   }
 
   /// (Admin) Rejette un paiement déclaré → retour en attente de paiement.
-  Future<String?> rejectPayment(String adId) async {
+  Future<String?> rejectPayment(String adId, {String reason = ''}) async {
     try {
+      final snap = await _db.collection('ads').doc(adId).get();
+      final data = snap.data() ?? {};
       await _db.collection('ads').doc(adId).update({
         'payment_status': AdPayment.pending,
+        'payment_rejected_at': FieldValue.serverTimestamp(),
+        if (reason.isNotEmpty) 'payment_reject_reason': reason,
       });
+      // Prévenir l'annonceur, avec le motif s'il a été précisé.
+      await NotificationsService.instance.notifyPaymentRejected(
+        userId: (data['user_id'] as String?) ?? '',
+        adId: adId,
+        adTitle: (data['title'] as String?) ?? 'votre annonce',
+        reason: reason,
+      );
       _cache = null;
       return null;
     } catch (e) {

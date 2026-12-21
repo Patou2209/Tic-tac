@@ -449,7 +449,13 @@ exports.adPreview = onRequest(
       if (snap.exists) {
         const a = snap.data() || {};
         ref = shortRef(id);
-        price = a.price_display || a.priceDisplay || "";
+        if (a.is_free) {
+          price = "Gratuit";
+        } else if (typeof a.price === "number") {
+          const n = Math.round(a.price).toLocaleString("fr-FR");
+          price = `${n} ${a.currency === "USD" ? "$" : "FC"}`;
+          if (a.is_negotiable) price += " (négociable)";
+        }
         location = a.location || a.city || "";
         const cat = a.category || "";
         title = `${a.title || "Annonce"} — ${location || "RDC"} — Réf. ${ref} | Tic-Tac`;
@@ -464,8 +470,10 @@ exports.adPreview = onRequest(
           .slice(0, 160);
         description = `${head}${head && body ? " — " : ""}${body ||
           "Découvrez cette annonce sur Tic-Tac et contactez le vendeur directement."}`;
-        const imgs = Array.isArray(a.images) ? a.images : [];
-        const first = imgs.length ? imgs[0] : a.image || "";
+        // Le document stocke les photos dans `photos[]` et la vignette
+        // dans `image_url` (et non `images`/`image`).
+        const imgs = Array.isArray(a.photos) ? a.photos : [];
+        const first = a.image_url || (imgs.length ? imgs[0] : "");
         // Les data URI ne sont pas lisibles par les robots sociaux.
         if (typeof first === "string" && first.startsWith("http")) {
           image = first;

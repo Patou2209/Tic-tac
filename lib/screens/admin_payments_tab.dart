@@ -86,7 +86,8 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
     final err = await AdsService.instance.approvePayment(ad.id);
     if (!mounted) return;
     setState(() => _workingId = null);
-    _snack(err ?? 'Paiement validé — l\'annonce est en ligne.', err == null);
+    _snack(err ?? 'Paiement validé — l\'annonce est en ligne et '
+        'l\'annonceur a été notifié.', err == null);
     if (err == null) {
       await _load();
       widget.onChanged?.call();
@@ -94,16 +95,37 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
   }
 
   Future<void> _reject(AdModel ad) async {
+    final reasonCtrl = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => AlertDialog(
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Refuser ce paiement ?',
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-        content: Text(
-          'L\'annonce « ${ad.title} » retournera en attente de paiement. '
-          'L\'annonceur pourra soumettre une nouvelle référence.',
-          style: const TextStyle(fontSize: 13.5, height: 1.4),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'L\'annonce « ${ad.title} » retournera en attente de paiement '
+              'et l\'annonceur sera notifié.',
+              style: const TextStyle(fontSize: 13.5, height: 1.4),
+            ),
+            const SizedBox(height: 14),
+            TextField(
+              controller: reasonCtrl,
+              maxLength: 90,
+              decoration: InputDecoration(
+                labelText: 'Motif (facultatif)',
+                hintText: 'Ex : référence introuvable',
+                hintStyle: const TextStyle(fontSize: 12.5),
+                isDense: true,
+                counterText: '',
+                border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ],
         ),
         actions: [
           TextButton(
@@ -119,12 +141,16 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
         ],
       ),
     );
+    final reason = reasonCtrl.text.trim();
+    reasonCtrl.dispose();
     if (ok != true) return;
     setState(() => _workingId = ad.id);
-    final err = await AdsService.instance.rejectPayment(ad.id);
+    final err =
+        await AdsService.instance.rejectPayment(ad.id, reason: reason);
     if (!mounted) return;
     setState(() => _workingId = null);
-    _snack(err ?? 'Paiement refusé.', err == null);
+    _snack(err ?? 'Paiement refusé — l\'annonceur a été notifié.',
+        err == null);
     if (err == null) {
       await _load();
       widget.onChanged?.call();
