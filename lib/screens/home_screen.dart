@@ -301,8 +301,8 @@ class _HomeScreenState extends State<HomeScreen> {
         image: DecorationImage(
           image: AssetImage('assets/images/hero_bg.jpg'),
           fit: BoxFit.cover,
-          alignment: Alignment.centerRight,
-          opacity: 0.30,
+          alignment: Alignment.center,
+          opacity: 0.88,
         ),
       ),
       child: Column(
@@ -314,10 +314,10 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 168,
             decoration: const BoxDecoration(
               gradient: LinearGradient(
-                begin: Alignment.centerLeft,
-                end: Alignment.centerRight,
-                colors: [Color(0xF00B5F27), Color(0x4D0A5522)],
-                stops: [0.12, 1.0],
+                begin: Alignment.bottomLeft,
+                end: Alignment.topRight,
+                colors: [Color(0x99062F14), Color(0x26000000)],
+                stops: [0.0, 1.0],
               ),
             ),
             child: PageView.builder(
@@ -1389,9 +1389,6 @@ class _BannerSlide extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Icon(Icons.shopping_basket_outlined,
-              color: Colors.white.withValues(alpha: 0.30), size: 66),
         ],
       ),
     );
