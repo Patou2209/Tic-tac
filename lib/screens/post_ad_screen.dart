@@ -600,7 +600,8 @@ class _PostAdScreenState extends State<PostAdScreen> {
               ),
               const SizedBox(height: 10),
 
-              _label('Photos * (${_photos.length}/$kMaxPhotos — 1 obligatoire)'),
+              _label('Photos (${_photos.length}/$kMaxPhotos) — '
+                  '1 obligatoire, les suivantes facultatives'),
               _buildPhotoGrid(),
               const SizedBox(height: 6),
               Row(children: [
@@ -617,7 +618,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
                 Expanded(
                   child: Text(
                     _photos.length < kMinPhotos
-                        ? 'Ajoutez au moins 1 photo (jusqu\'à $kMaxPhotos). Chaque photo ne peut servir qu\'une fois.'
+                        ? 'Ajoutez au moins 1 photo de votre article. Vous pouvez en mettre jusqu\'à $kMaxPhotos pour mieux le présenter.'
                         : '${_photos.length} photo${_photos.length > 1 ? 's' : ''} ajoutée${_photos.length > 1 ? 's' : ''}.',
                     style: TextStyle(
                         fontSize: 11.5,

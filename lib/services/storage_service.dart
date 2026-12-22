@@ -58,7 +58,10 @@ class StorageService {
           cacheControl: 'public, max-age=31536000',
         ),
       );
-      return await ref.getDownloadURL();
+      // URL directe storage.googleapis.com plutôt que getDownloadURL() :
+      // elle porte les en-têtes CORS du bucket (affichage web) et reste
+      // lisible par les robots sociaux pour l'aperçu de partage.
+      return 'https://storage.googleapis.com/${ref.bucket}/${ref.fullPath}';
     } catch (e) {
       if (kDebugMode) debugPrint('StorageService upload error: $e');
       return null;

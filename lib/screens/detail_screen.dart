@@ -11,53 +11,16 @@ import '../widgets/safety_tips.dart';
 import 'seller_profile_screen.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
-// ─── Extra photos pour le carrousel ────────────────────────────────────────────
+// ─── Photos du carrousel ──────────────────────────────────────────────────────
+/// Retourne uniquement les photos réellement envoyées par l'annonceur.
+///
+/// Aucune image de remplissage n'est ajoutée : une annonce ne doit
+/// montrer que les photos de son propre vendeur.
 List<String> _buildPhotoUrls(AdModel ad) {
-  // Priorité aux photos Firestore de l'annonce
-  if (ad.photos.length > 1) return ad.photos;
-  // Sinon on complète avec des photos de la même catégorie
-  final pools = <String, List<String>>{
-    'Véhicules': [
-      'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?w=800&q=85',
-      'https://images.unsplash.com/photo-1494976388531-d1058494cdd8?w=800&q=85',
-      'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=800&q=85',
-      'https://images.unsplash.com/photo-1541348263662-e068662d82af?w=800&q=85',
-    ],
-    'Électronique': [
-      'https://images.unsplash.com/photo-1678685888221-cda773a3dcdb?w=800&q=85',
-      'https://images.unsplash.com/photo-1610945415295-d9bbf067e59c?w=800&q=85',
-      'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?w=800&q=85',
-      'https://images.unsplash.com/photo-1555664424-778a1e5e1b48?w=800&q=85',
-    ],
-    'Immobilier': [
-      'https://images.unsplash.com/photo-1600585154526-990dced4db0d?w=800&q=85',
-      'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?w=800&q=85',
-      'https://images.unsplash.com/photo-1506905925346-21bda4d32df4?w=800&q=85',
-      'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?w=800&q=85',
-    ],
-    'Maison & Jardin': [
-      'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?w=800&q=85',
-      'https://images.unsplash.com/photo-1586023492125-27b2c045efd7?w=800&q=85',
-      'https://images.unsplash.com/photo-1484101403633-562f891dc89a?w=800&q=85',
-    ],
-    'Mode': [
-      'https://images.unsplash.com/photo-1594938298603-c8148c4b4fb8?w=800&q=85',
-      'https://images.unsplash.com/photo-1515886657613-9f3515b0c78f?w=800&q=85',
-      'https://images.unsplash.com/photo-1483985988355-763728e1935b?w=800&q=85',
-    ],
-    'Animaux': [
-      'https://images.unsplash.com/photo-1605568427561-40dd23c2acea?w=800&q=85',
-      'https://images.unsplash.com/photo-1587300003388-59208cc962cb?w=800&q=85',
-      'https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=800&q=85',
-    ],
-  };
-
-  final extras = pools[ad.category] ?? [ad.imageUrl];
-  final all = <String>[ad.imageUrl];
-  for (final url in extras) {
-    if (url != ad.imageUrl && all.length < 4) all.add(url);
-  }
-  return all;
+  final photos = ad.photos.where((p) => p.trim().isNotEmpty).toList();
+  if (photos.isNotEmpty) return photos;
+  if (ad.imageUrl.trim().isNotEmpty) return [ad.imageUrl];
+  return const <String>[];
 }
 
 // ════════════════════════════════════════════════════════════════════════════════
@@ -150,8 +113,7 @@ class _DetailScreenState extends State<DetailScreen> {
   void _openSellerProfile() {
     Navigator.push(
       context,
-      MaterialPageRoute(
-          builder: (_) => SellerProfileScreen(ad: widget.ad)),
+      MaterialPageRoute(builder: (_) => SellerProfileScreen(ad: widget.ad)),
     );
   }
 
@@ -199,8 +161,7 @@ class _DetailScreenState extends State<DetailScreen> {
         child: CustomScrollView(
           slivers: [
             _buildSliverAppBar(ad),
-            if (!ad.isActive)
-              SliverToBoxAdapter(child: _buildStatusBanner(ad)),
+            if (!ad.isActive) SliverToBoxAdapter(child: _buildStatusBanner(ad)),
             SliverToBoxAdapter(child: _buildBody(ad)),
           ],
         ),
@@ -270,7 +231,8 @@ class _DetailScreenState extends State<DetailScreen> {
         Padding(
           padding: const EdgeInsets.all(8),
           child: _CircleAction(
-            icon: _isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+            icon:
+                _isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             iconColor: _isFav ? Colors.red : Colors.white,
             onTap: _toggleFavorite,
           ),
@@ -296,12 +258,20 @@ class _DetailScreenState extends State<DetailScreen> {
           fit: StackFit.expand,
           children: [
             // Carrousel photos
-            PageView.builder(
-              controller: _photoController,
-              itemCount: _photos.length,
-              onPageChanged: (i) => setState(() => _currentPhoto = i),
-              itemBuilder: (_, i) => _PhotoSlide(url: _photos[i]),
-            ),
+            if (_photos.isEmpty)
+              Container(
+                color: const Color(0xFFEFF3F0),
+                alignment: Alignment.center,
+                child: const Icon(Icons.image_outlined,
+                    size: 56, color: AppColors.textLight),
+              )
+            else
+              PageView.builder(
+                controller: _photoController,
+                itemCount: _photos.length,
+                onPageChanged: (i) => setState(() => _currentPhoto = i),
+                itemBuilder: (_, i) => _PhotoSlide(url: _photos[i]),
+              ),
             // Gradient overlay bas → transparence
             Positioned(
               bottom: 0,
@@ -319,42 +289,45 @@ class _DetailScreenState extends State<DetailScreen> {
               ),
             ),
             // Indicateur de page bas-centre
-            Positioned(
-              bottom: 14,
-              left: 0,
-              right: 0,
-              child: _PhotoDots(
-                count: _photos.length,
-                current: _currentPhoto,
-              ),
-            ),
-            // Badge compteur photos
-            Positioned(
-              bottom: 14,
-              right: 16,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-                decoration: BoxDecoration(
-                  color: Colors.black.withValues(alpha: 0.55),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.photo_library_outlined,
-                        color: Colors.white, size: 12),
-                    const SizedBox(width: 4),
-                    Text(
-                      '${_currentPhoto + 1}/${_photos.length}',
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w600),
-                    ),
-                  ],
+            if (_photos.length > 1)
+              Positioned(
+                bottom: 14,
+                left: 0,
+                right: 0,
+                child: _PhotoDots(
+                  count: _photos.length,
+                  current: _currentPhoto,
                 ),
               ),
-            ),
+            // Badge compteur photos (dès qu'il y en a plusieurs)
+            if (_photos.length > 1)
+              Positioned(
+                bottom: 14,
+                right: 16,
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.black.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.photo_library_outlined,
+                          color: Colors.white, size: 12),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${_currentPhoto + 1}/${_photos.length}',
+                        style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -473,8 +446,8 @@ class _DetailScreenState extends State<DetailScreen> {
               const SizedBox(width: 3),
               Text(
                 ad.timeAgo,
-                style: const TextStyle(
-                    fontSize: 12, color: AppColors.textLight),
+                style:
+                    const TextStyle(fontSize: 12, color: AppColors.textLight),
               ),
             ],
           ),
@@ -501,16 +474,14 @@ class _DetailScreenState extends State<DetailScreen> {
         {
           'icon': Icons.sell_outlined,
           'label': 'État',
-          'value': ad.conditionLabel.isNotEmpty
-              ? ad.conditionLabel
-              : 'Occasion',
+          'value':
+              ad.conditionLabel.isNotEmpty ? ad.conditionLabel : 'Occasion',
         },
       ] else if (ad.category == 'Emploi') ...[
         {
           'icon': Icons.business_center_outlined,
           'label': 'Type',
-          'value':
-              ad.jobTypeLabel.isNotEmpty ? ad.jobTypeLabel : 'Présentiel',
+          'value': ad.jobTypeLabel.isNotEmpty ? ad.jobTypeLabel : 'Présentiel',
         },
         {
           'icon': Icons.group_outlined,
@@ -524,9 +495,8 @@ class _DetailScreenState extends State<DetailScreen> {
         {
           'icon': Icons.sell_outlined,
           'label': 'État',
-          'value': ad.conditionLabel.isNotEmpty
-              ? ad.conditionLabel
-              : 'Occasion',
+          'value':
+              ad.conditionLabel.isNotEmpty ? ad.conditionLabel : 'Occasion',
         },
         {
           'icon': Icons.inventory_2_outlined,
@@ -693,44 +663,40 @@ class _DetailScreenState extends State<DetailScreen> {
     // Priorité à la description Firestore
     if (ad.description.isNotEmpty) return ad.description;
     final descs = <String, String>{
-      'Véhicules':
-          'Véhicule en excellent état de marche. Carrosserie sans accroc majeur, '
+      'Véhicules': 'Véhicule en excellent état de marche. Carrosserie sans accroc majeur, '
           'intérieur propre et bien entretenu. Vidange et filtres récemment changés. '
           'Tous les documents en ordre (carte grise, assurance). Visites bienvenues '
           'sur rendez-vous à Kinshasa. Prix légèrement négociable pour acheteur sérieux.',
       'Électronique':
           'Appareil en parfait état de fonctionnement. Aucune rayure visible, '
-          'toutes les fonctionnalités opérationnelles. Vendu avec accessoires d\'origine '
-          'et emballage d\'origine. Facture disponible sur demande. Test possible '
-          'avant achat. Pas d\'échanges, vente ferme uniquement.',
+              'toutes les fonctionnalités opérationnelles. Vendu avec accessoires d\'origine '
+              'et emballage d\'origine. Facture disponible sur demande. Test possible '
+              'avant achat. Pas d\'échanges, vente ferme uniquement.',
       'Immobilier':
           'Bien situé dans un quartier calme et sécurisé. Bonne exposition lumineuse, '
-          'ventilation naturelle. Réseau eau et électricité (SNEL) disponibles. '
-          'Titre foncier en règle, mutation rapide possible. '
-          'Visite sur rendez-vous uniquement. Pas de commission pour l\'acheteur.',
+              'ventilation naturelle. Réseau eau et électricité (SNEL) disponibles. '
+              'Titre foncier en règle, mutation rapide possible. '
+              'Visite sur rendez-vous uniquement. Pas de commission pour l\'acheteur.',
       'Maison & Jardin':
           'Article en très bon état, utilisé avec soin. Aucun défaut notable. '
-          'Idéal pour une résidence ou un bureau. Disponible immédiatement. '
-          'Livraison possible dans Kinshasa selon quantité. '
-          'N\'hésitez pas à poser vos questions via WhatsApp.',
-      'Mode':
-          'Vêtement / accessoire en excellent état, peu ou pas porté. '
+              'Idéal pour une résidence ou un bureau. Disponible immédiatement. '
+              'Livraison possible dans Kinshasa selon quantité. '
+              'N\'hésitez pas à poser vos questions via WhatsApp.',
+      'Mode': 'Vêtement / accessoire en excellent état, peu ou pas porté. '
           'Tissu de qualité, coutures solides. Taille conforme aux standards '
           'européens. Lavé et repassé, prêt à porter. '
           'Pas d\'échanges ni de retours. Paiement à la remise.',
-      'Animaux':
-          'Animal en bonne santé, suivi vétérinaire régulier. '
+      'Animaux': 'Animal en bonne santé, suivi vétérinaire régulier. '
           'Carnet de vaccination à jour (rage, CHPPL). Vermifugé récemment. '
           'Habitué à la vie en famille, sociable avec enfants. '
           'Cession responsable uniquement — pas de zoo ni d\'élevage intensif.',
       'Emploi':
           'Poste à pourvoir immédiatement. Contrat à durée indéterminée (CDI). '
-          'Profil recherché : expérience minimum 3 ans dans le domaine. '
-          'Avantages : salaire compétitif, transport, assurance maladie. '
-          'Envoyer CV + lettre de motivation à l\'adresse indiquée. '
-          'Seuls les profils retenus seront contactés.',
-      'Services':
-          'Service disponible 7j/7 dans tout Kinshasa. '
+              'Profil recherché : expérience minimum 3 ans dans le domaine. '
+              'Avantages : salaire compétitif, transport, assurance maladie. '
+              'Envoyer CV + lettre de motivation à l\'adresse indiquée. '
+              'Seuls les profils retenus seront contactés.',
+      'Services': 'Service disponible 7j/7 dans tout Kinshasa. '
           'Devis gratuit et sans engagement. Travail soigné et ponctuel, '
           'références disponibles sur demande. '
           'Paiement après prestation. Contactez-nous pour un rendez-vous rapide.',
@@ -751,8 +717,7 @@ class _DetailScreenState extends State<DetailScreen> {
 
     return tags
         .map((t) => Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
               decoration: BoxDecoration(
                 color: AppColors.background,
                 borderRadius: BorderRadius.circular(20),
@@ -859,8 +824,7 @@ class _DetailScreenState extends State<DetailScreen> {
                                     ? 'Recruteur sur Tic-Tac'
                                     : 'Membre Tic-Tac'),
                             style: const TextStyle(
-                                fontSize: 11.5,
-                                color: AppColors.textLight),
+                                fontSize: 11.5, color: AppColors.textLight),
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
@@ -887,8 +851,8 @@ class _DetailScreenState extends State<DetailScreen> {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10)),
                 padding: const EdgeInsets.symmetric(vertical: 10),
-                textStyle: const TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w700),
+                textStyle:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
               ),
             ),
           ),
@@ -907,12 +871,18 @@ class _DetailScreenState extends State<DetailScreen> {
                       value: '$_sellerAdsCount',
                       label: _sellerAdsCount > 1 ? 'Annonces' : 'Annonce'),
                   const VerticalDivider(
-                      width: 1, color: AppColors.divider, indent: 4, endIndent: 4),
+                      width: 1,
+                      color: AppColors.divider,
+                      indent: 4,
+                      endIndent: 4),
                   _SellerStat(
                       value: _sellerCertified ? 'Certifié' : 'Standard',
                       label: 'Statut'),
                   const VerticalDivider(
-                      width: 1, color: AppColors.divider, indent: 4, endIndent: 4),
+                      width: 1,
+                      color: AppColors.divider,
+                      indent: 4,
+                      endIndent: 4),
                   _SellerStat(
                       value: ad.location.split(',').first.trim(),
                       label: 'Localisation'),
@@ -957,8 +927,8 @@ class _DetailScreenState extends State<DetailScreen> {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10)),
                 padding: const EdgeInsets.symmetric(vertical: 12),
-                textStyle: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w600),
+                textStyle:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
             ),
           ),
@@ -1020,8 +990,8 @@ class _DetailScreenState extends State<DetailScreen> {
                   ),
                   Text(
                     'Pour votre protection',
-                    style: TextStyle(
-                        fontSize: 11.5, color: AppColors.textLight),
+                    style:
+                        TextStyle(fontSize: 11.5, color: AppColors.textLight),
                   ),
                 ],
               ),
@@ -1040,8 +1010,8 @@ class _DetailScreenState extends State<DetailScreen> {
                         color: AppColors.primaryGreen.withValues(alpha: 0.07),
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: Icon(t.icon,
-                          size: 16, color: AppColors.primaryGreen),
+                      child:
+                          Icon(t.icon, size: 16, color: AppColors.primaryGreen),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -1136,8 +1106,7 @@ class _DetailScreenState extends State<DetailScreen> {
               final sim = _similar[i];
               return GestureDetector(
                 onTap: () => Navigator.of(context).pushReplacement(
-                  MaterialPageRoute(
-                      builder: (_) => DetailScreen(ad: sim)),
+                  MaterialPageRoute(builder: (_) => DetailScreen(ad: sim)),
                 ),
                 child: Container(
                   width: 158,
@@ -1241,9 +1210,8 @@ class _DetailScreenState extends State<DetailScreen> {
         children: [
           // Favori + Partager
           _BottomAction(
-            icon: _isFav
-                ? Icons.favorite_rounded
-                : Icons.favorite_border_rounded,
+            icon:
+                _isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
             iconColor: _isFav ? Colors.red : AppColors.textSecondary,
             label: 'Favoris',
             onTap: _toggleFavorite,
@@ -1261,9 +1229,8 @@ class _DetailScreenState extends State<DetailScreen> {
             child: ElevatedButton.icon(
               onPressed: _whatsappSeller,
               icon: const Icon(Icons.chat_rounded, size: 18),
-              label: Text(_isJobAd
-                  ? 'Contacter le recruteur'
-                  : 'Contacter le vendeur'),
+              label: Text(
+                  _isJobAd ? 'Contacter le recruteur' : 'Contacter le vendeur'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppColors.primaryGreen,
                 foregroundColor: Colors.white,
@@ -1271,8 +1238,8 @@ class _DetailScreenState extends State<DetailScreen> {
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
                 padding: const EdgeInsets.symmetric(vertical: 14),
-                textStyle: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w700),
+                textStyle:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
               ),
             ),
           ),
@@ -1295,8 +1262,7 @@ class _DetailScreenState extends State<DetailScreen> {
   void _noPhone() {
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content:
-            Text('Numéro du vendeur indisponible pour cette annonce.'),
+        content: Text('Numéro du vendeur indisponible pour cette annonce.'),
         backgroundColor: Colors.orange,
         behavior: SnackBarBehavior.floating,
       ),
@@ -1326,8 +1292,7 @@ class _DetailScreenState extends State<DetailScreen> {
         'Bonjour ! Je suis intéressé(e) par votre annonce "${widget.ad.title}" (${widget.ad.priceDisplay}) vue sur Tic-Tac.');
     final uri = Uri.parse('https://wa.me/$digits?text=$text');
     try {
-      final ok =
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
+      final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!ok && mounted) _noPhone();
     } catch (_) {
       if (mounted) {
@@ -1400,8 +1365,7 @@ class _DetailScreenState extends State<DetailScreen> {
   /// configuré par l'admin), avec la référence de l'annonce.
   Future<void> _reportAd() async {
     final settings = await SettingsService.instance.fetch();
-    final digits =
-        settings.contactWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
+    final digits = settings.contactWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
     if (!mounted) return;
     if (digits.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -1451,8 +1415,7 @@ class _DetailScreenState extends State<DetailScreen> {
               const SizedBox(height: 16),
               const Text(
                 'Options',
-                style: TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w700),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
               ),
               const SizedBox(height: 12),
               ...[
@@ -1558,13 +1521,11 @@ class _Badge extends StatelessWidget {
   final String label;
   final IconData icon;
   final Color color;
-  const _Badge(
-      {required this.label, required this.icon, required this.color});
+  const _Badge({required this.label, required this.icon, required this.color});
 
   @override
   Widget build(BuildContext context) => Container(
-        padding:
-            const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(6),
@@ -1607,11 +1568,10 @@ class _ContactBtn extends StatelessWidget {
           backgroundColor: color,
           foregroundColor: Colors.white,
           elevation: 0,
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(10)),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
           padding: const EdgeInsets.symmetric(vertical: 12),
-          textStyle:
-              const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
         ),
       );
 }
@@ -1637,8 +1597,8 @@ class _SellerStat extends StatelessWidget {
             const SizedBox(height: 2),
             Text(
               label,
-              style: const TextStyle(
-                  fontSize: 10.5, color: AppColors.textLight),
+              style:
+                  const TextStyle(fontSize: 10.5, color: AppColors.textLight),
             ),
           ],
         ),
@@ -1660,8 +1620,7 @@ class _BottomAction extends StatelessWidget {
   Widget build(BuildContext context) => GestureDetector(
         onTap: onTap,
         child: Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
           decoration: BoxDecoration(
             border: Border.all(color: AppColors.divider),
             borderRadius: BorderRadius.circular(12),
@@ -1669,14 +1628,12 @@ class _BottomAction extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(icon,
-                  color: iconColor ?? AppColors.textSecondary,
-                  size: 20),
+              Icon(icon, color: iconColor ?? AppColors.textSecondary, size: 20),
               const SizedBox(height: 2),
               Text(
                 label,
-                style: const TextStyle(
-                    fontSize: 9.5, color: AppColors.textLight),
+                style:
+                    const TextStyle(fontSize: 9.5, color: AppColors.textLight),
               ),
             ],
           ),
@@ -1695,9 +1652,7 @@ class _SheetOption extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   const _SheetOption(
-      {required this.icon,
-      required this.label,
-      required this.onTap});
+      {required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) => ListTile(
@@ -1710,14 +1665,12 @@ class _SheetOption extends StatelessWidget {
           ),
           child: Icon(icon, size: 19, color: AppColors.textSecondary),
         ),
-        title:
-            Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+        title: Text(label,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
         trailing: const Icon(Icons.chevron_right,
             size: 18, color: AppColors.textLight),
         onTap: onTap,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 0, vertical: 2),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       );
 }
