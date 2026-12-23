@@ -8,6 +8,7 @@ import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../services/storage_service.dart';
 import '../services/quota_service.dart';
+import '../services/draft_service.dart';
 import 'payment_screen.dart';
 import '../theme/app_theme.dart';
 
@@ -22,7 +23,8 @@ class PostAdScreen extends StatefulWidget {
   State<PostAdScreen> createState() => _PostAdScreenState();
 }
 
-class _PostAdScreenState extends State<PostAdScreen> {
+class _PostAdScreenState extends State<PostAdScreen>
+    with WidgetsBindingObserver {
   final _titleCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
   final _priceCtrl = TextEditingController();
@@ -65,11 +67,19 @@ class _PostAdScreenState extends State<PostAdScreen> {
   bool _busy = false;
   String? _error;
 
+  /// Vrai dès que l'utilisateur a saisi quelque chose : sert à savoir
+  /// s'il faut l'avertir avant de quitter et s'il faut garder un brouillon.
+  bool _dirty = false;
+
+  /// Empêche la sauvegarde du brouillon une fois l'annonce publiée.
+  bool _published = false;
+
   bool get _isEdit => widget.editAd != null;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final ad = widget.editAd;
     if (ad != null) {
       _titleCtrl.text = ad.title;
@@ -119,11 +129,191 @@ class _PostAdScreenState extends State<PostAdScreen> {
       QuotaService.instance.status().then((q) {
         if (mounted) setState(() => _quota = q);
       }).catchError((_) {});
+      // Reprise d'une saisie interrompue (retour arrière, fermeture
+      // de l'application, passage par Mobile Money...).
+      WidgetsBinding.instance.addPostFrameCallback((_) => _offerDraft());
+    }
+    for (final c in [
+      _titleCtrl,
+      _descCtrl,
+      _priceCtrl,
+      _positionsCtrl,
+      _salaryMaxCtrl,
+      _quantityCtrl,
+    ]) {
+      c.addListener(_markDirty);
+    }
+  }
+
+  void _markDirty() {
+    if (!_dirty) _dirty = true;
+  }
+
+  // ── Brouillon : sauvegarde et reprise ─────────────────────────
+  Map<String, dynamic> _draftFields() => {
+        'title': _titleCtrl.text,
+        'description': _descCtrl.text,
+        'price': _priceCtrl.text,
+        'category': _category,
+        'city': _city,
+        'priceType': _priceType,
+        'currency': _currency,
+        'condition': _condition,
+        'jobType': _jobType,
+        'positions': _positionsCtrl.text,
+        'salaryMax': _salaryMaxCtrl.text,
+        'quantity': _quantityCtrl.text,
+      };
+
+  Future<void> _saveDraft() async {
+    if (_isEdit || _published) return;
+    await DraftService.instance.save(
+      fields: _draftFields(),
+      photos: _photos.where((b) => b.isNotEmpty).toList(),
+    );
+  }
+
+  void _applyDraft(AdDraft d) {
+    final f = d.fields;
+    String str(String k) => (f[k] as String? ?? '');
+    setState(() {
+      _titleCtrl.text = str('title');
+      _descCtrl.text = str('description');
+      _priceCtrl.text = str('price');
+      final cat = f['category'] as String?;
+      if (cat != null && sampleCategories.any((c) => c.name == cat)) {
+        _category = cat;
+      }
+      final city = f['city'] as String?;
+      if (city != null && rdcCities.contains(city)) _city = city;
+      if (str('priceType').isNotEmpty) _priceType = str('priceType');
+      if (str('currency').isNotEmpty) _currency = str('currency');
+      if (str('condition').isNotEmpty) _condition = str('condition');
+      if (str('jobType').isNotEmpty) _jobType = str('jobType');
+      if (str('positions').isNotEmpty) _positionsCtrl.text = str('positions');
+      if (str('salaryMax').isNotEmpty) _salaryMaxCtrl.text = str('salaryMax');
+      if (str('quantity').isNotEmpty) _quantityCtrl.text = str('quantity');
+      for (final bytes in d.photos.take(kMaxPhotos)) {
+        _photos.add(bytes);
+        _photoHashes.add(_hash(bytes));
+        _existingPhotoUrls.add('');
+      }
+      _dirty = true;
+    });
+  }
+
+  Future<void> _offerDraft() async {
+    final draft = await DraftService.instance.load();
+    if (draft == null || !mounted) return;
+    final reprendre = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(children: [
+          Icon(Icons.history_rounded, color: AppColors.primaryGreen),
+          SizedBox(width: 10),
+          Expanded(child: Text('Reprendre votre annonce ?')),
+        ]),
+        content: Text(
+          'Vous aviez commencé « ${draft.title} »'
+          '${draft.photos.isNotEmpty ? ' avec ${draft.photos.length} photo'
+              '${draft.photos.length > 1 ? 's' : ''}' : ''}. '
+          'Souhaitez-vous continuer là où vous vous étiez arrêté ?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Recommencer'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Reprendre'),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
+    if (reprendre == true) {
+      _applyDraft(draft);
+    } else {
+      await DraftService.instance.clear();
+    }
+  }
+
+  /// Interception du retour arrière : on ne perd jamais une saisie
+  /// sans l'accord explicite de l'utilisateur.
+  Future<void> _onPopInvoked(bool didPop, Object? result) async {
+    if (didPop) return;
+    final nav = Navigator.of(context);
+    if (_isEdit || !_dirty || _published) {
+      nav.pop();
+      return;
+    }
+    final choix = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Text('Quitter la publication ?'),
+        content: const Text(
+          'Votre annonce n\'est pas encore publiée. '
+          'Nous pouvons la conserver pour que vous la retrouviez '
+          'à votre prochaine visite.',
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.pop(ctx, 'rester'),
+              child: const Text('Continuer la saisie')),
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, 'supprimer'),
+            child: const Text('Supprimer',
+                style: TextStyle(color: Colors.redAccent)),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.primaryGreen,
+                foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, 'garder'),
+            child: const Text('Conserver'),
+          ),
+        ],
+      ),
+    );
+    if (choix == null || choix == 'rester') return;
+    if (choix == 'garder') {
+      await _saveDraft();
+    } else {
+      await DraftService.instance.clear();
+    }
+    if (mounted) nav.pop();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // L'utilisateur bascule vers Mobile Money ou ferme l'application :
+    // sa saisie est conservée sans qu'il ait à y penser.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (_dirty && !_isEdit && !_published) _saveDraft();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    for (final c in [
+      _titleCtrl,
+      _descCtrl,
+      _priceCtrl,
+      _positionsCtrl,
+      _salaryMaxCtrl,
+      _quantityCtrl,
+    ]) {
+      c.removeListener(_markDirty);
+    }
     _titleCtrl.dispose();
     _descCtrl.dispose();
     _priceCtrl.dispose();
@@ -170,6 +360,7 @@ class _PostAdScreenState extends State<PostAdScreen> {
         _photos.add(bytes);
         _photoHashes.add(hash);
         _existingPhotoUrls.add(''); // nouvelle photo : à envoyer
+        _dirty = true;
       }
       if (duplicates > 0 && mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -393,6 +584,10 @@ class _PostAdScreenState extends State<PostAdScreen> {
 
     // Annonce payante : on accompagne l'utilisateur vers le règlement
     // plutôt que de le laisser devant un simple message d'erreur.
+    _published = true;
+    await DraftService.instance.clear();
+    if (!mounted) return;
+
     if (payantAd && nouvelleAnnonceId != null) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(
         builder: (_) => PaymentScreen(
@@ -422,12 +617,25 @@ class _PostAdScreenState extends State<PostAdScreen> {
 
   @override
   Widget build(BuildContext context) {
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: _onPopInvoked,
+      child: _buildScaffold(context),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         backgroundColor: Colors.white,
         foregroundColor: AppColors.textPrimary,
         elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Retour',
+          onPressed: () => _onPopInvoked(false, null),
+        ),
         title: Text(_isEdit ? 'Modifier l\'annonce' : 'Publier une annonce',
             style: const TextStyle(
                 fontWeight: FontWeight.w800, fontSize: 17)),

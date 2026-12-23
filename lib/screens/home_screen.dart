@@ -17,6 +17,7 @@ import 'phone_login_screen.dart';
 import '../widgets/promo_banner.dart';
 import '../widgets/safety_tips.dart';
 import 'post_ad_screen.dart';
+import 'payment_screen.dart';
 import 'search_screen.dart';
 import 'favorites_screen.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -94,7 +95,64 @@ class _HomeScreenState extends State<HomeScreen> {
       }
       if (mounted) setState(() {});
     });
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadAds());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadAds();
+      _reprendreOperationEnCours();
+    });
+  }
+
+  /// Reprise d'une opération laissée en suspens.
+  ///
+  /// Le règlement Mobile Money se fait hors de l'application : l'utilisateur
+  /// la quitte puis revient. On le ramène alors directement là où il s'était
+  /// arrêté, plutôt que de le laisser chercher son annonce.
+  Future<void> _reprendreOperationEnCours() async {
+    final user = AuthService.instance.currentUser;
+    if (user == null) return;
+    try {
+      final mes = await AdsService.instance.fetchByUser(user.uid);
+      final enAttente = mes.where((a) => a.awaitsPayment).toList();
+      if (enAttente.isEmpty || !mounted) return;
+      enAttente.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      final ad = enAttente.first;
+
+      final go = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(children: [
+            Icon(Icons.payments_outlined, color: AppColors.accentOrange),
+            SizedBox(width: 10),
+            Expanded(child: Text('Paiement en attente')),
+          ]),
+          content: Text(
+            'Votre annonce « ${ad.title} » attend son règlement '
+            'pour être mise en ligne. Souhaitez-vous reprendre '
+            'l\'opération maintenant ?',
+          ),
+          actions: [
+            TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Plus tard')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentOrange,
+                  foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Reprendre'),
+            ),
+          ],
+        ),
+      );
+      if (go != true || !mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => PaymentScreen(adId: ad.id, adTitle: ad.title),
+      ));
+      if (mounted) _loadAds();
+    } catch (_) {
+      // La reprise est un confort : une erreur ne doit pas gêner l'accueil.
+    }
   }
 
   /// Ouvre l'écran de recherche avec la requête saisie
