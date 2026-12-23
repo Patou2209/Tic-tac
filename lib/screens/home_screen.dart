@@ -52,7 +52,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<_BannerData> _banners = const [
     _BannerData(
       title: 'Achetez & Vendez\npartout en RDC',
-      subtitle: 'Votre Marché 100% Congolais',
+      subtitle: 'Votre place de marché 100% congolais',
       accent: Color(0xFFFF5733),
       icon: Icons.storefront_outlined,
       bgFrom: Color(0xFF0E6B2D),
@@ -1146,7 +1146,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Partage l'application via WhatsApp (canal n°1 en RDC).
   Future<void> _shareApp() async {
     final text = Uri.encodeComponent(
-        'Découvre Tic-Tac, votre Marché 100% Congolais pour acheter '
+        'Découvre Tic-Tac, votre place de marché 100% congolais pour acheter '
         'et vendre partout en RDC ! 🇨🇩\n\n'
         'https://play.google.com/store/apps/details?id=com.tictac.annonces');
     final uri = Uri.parse('https://wa.me/?text=$text');

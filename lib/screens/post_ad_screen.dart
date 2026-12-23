@@ -712,9 +712,9 @@ class _PostAdScreenState extends State<PostAdScreen> {
   }
 
   String _quotaExhaustedMessage(FreeAdsQuota q) =>
-      'Vos ${q.allowance} annonces gratuites de la période sont utilisées. '
-      'Cette annonce sera payante — le règlement vous sera proposé '
-      'juste après la publication.';
+      'Vos ${q.allowance} annonces gratuites sont utilisées. '
+      'Vous pouvez continuer à publier : cette annonce est payante, '
+      'le règlement vous sera proposé juste après la publication.';
 
   Widget _quotaBanner(FreeAdsQuota q) {
     final free = q.canPublishFree;

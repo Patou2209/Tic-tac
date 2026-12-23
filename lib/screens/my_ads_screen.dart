@@ -363,7 +363,8 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
 
   /// Renouvelle une annonce expirée (durée configurée par l'admin).
   /// Un renouvellement compte comme une nouvelle publication : il utilise
-  /// une annonce du quota ; quota atteint, il faut attendre la période suivante.
+  /// une annonce du quota gratuit ; une fois ce quota épuisé, le
+  /// renouvellement reste possible mais devient payant.
   /// Ouvre l'écran de règlement d'une annonce en attente de paiement.
   Future<void> _pay(AdModel ad) async {
     final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
@@ -377,22 +378,34 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     final settings = await SettingsService.instance.fetch();
     if (!mounted) return;
     if (!quota.canPublishFree) {
-      await showDialog<void>(
+      // Quota gratuit épuisé : le renouvellement reste possible, il devient
+      // payant. On redirige vers le règlement Mobile Money.
+      final go = await showDialog<bool>(
         context: context,
         builder: (ctx) => AlertDialog(
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          title: const Text('Quota atteint'),
-          content: Text('Vous avez utilisé vos ${quota.allowance} annonces '
-              'de la période. Vous pourrez renouveler cette annonce dans '
-              '${quota.daysUntilRenewal} jour${quota.daysUntilRenewal > 1 ? 's' : ''}.'),
+          title: const Text('Renouvellement payant'),
+          content: Text(
+              'Vos ${quota.allowance} annonces gratuites sont utilisées. '
+              'Le renouvellement de « ${ad.title} » est payant '
+              '(${settings.adPriceFc.toStringAsFixed(0)} FC). Souhaitez-vous '
+              'procéder au règlement maintenant ?'),
           actions: [
             TextButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('OK')),
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Plus tard')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.accentOrange,
+                  foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Payer'),
+            ),
           ],
         ),
       );
+      if (go == true && mounted) await _pay(ad);
       return;
     }
     final ok = await showDialog<bool>(

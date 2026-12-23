@@ -625,6 +625,7 @@ class _DetailScreenState extends State<DetailScreen> {
     // Description générique réaliste selon la catégorie
     final desc = _generateDescription(ad);
     return Container(
+      width: double.infinity,
       color: Colors.white,
       padding: const EdgeInsets.all(16),
       child: Column(
@@ -713,7 +714,8 @@ class _DetailScreenState extends State<DetailScreen> {
     if (ad.isNegotiable) tags.add('Négociable');
     if (ad.isAvailableOnline) tags.add('Transaction en ligne');
     tags.add(ad.category);
-    tags.add('RD Congo');
+    final ville = ad.location.trim();
+    if (ville.isNotEmpty) tags.add(ville);
 
     return tags
         .map((t) => Container(
@@ -913,25 +915,7 @@ class _DetailScreenState extends State<DetailScreen> {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          // WhatsApp
-          SizedBox(
-            width: double.infinity,
-            child: OutlinedButton.icon(
-              onPressed: _whatsappSeller,
-              icon: const Icon(Icons.message_outlined, size: 18),
-              label: const Text('Contacter via WhatsApp'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: const Color(0xFF25D366),
-                side: const BorderSide(color: Color(0xFF25D366)),
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                textStyle:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
-            ),
-          ),
+
         ],
       ),
     );
@@ -1326,29 +1310,13 @@ class _DetailScreenState extends State<DetailScreen> {
     final ref = adRef(ad.id);
     final link = adLink(ad.id);
 
-    // Résumé court de la description, pour un message lisible.
-    final resume = ad.description.replaceAll(RegExp(r'\s+'), ' ').trim();
-    final extrait =
-        resume.length > 140 ? '${resume.substring(0, 140)}…' : resume;
+    // Message court : l'aperçu du lien affiche déjà photo et détails.
+    final message = '*${ad.title}*\n'
+        '${ad.priceDisplay} · ${ad.location}\n'
+        '$link\n'
+        'Réf. $ref · Tic-Tac';
 
-    final message = StringBuffer()
-      ..writeln('Bonjour,')
-      ..writeln("J'ai trouvé cette annonce qui pourrait t'intéresser.")
-      ..writeln()
-      ..writeln('*${ad.title}*')
-      ..writeln('${ad.priceDisplay} · ${ad.location}')
-      ..writeln('Réf. $ref');
-    if (extrait.isNotEmpty) {
-      message
-        ..writeln()
-        ..writeln(extrait);
-    }
-    message
-      ..writeln()
-      ..writeln(link)
-      ..write('Vu sur Tic-Tac — Achetez & Vendez partout en RDC.');
-
-    final text = Uri.encodeComponent(message.toString());
+    final text = Uri.encodeComponent(message);
     try {
       await launchUrl(Uri.parse('https://wa.me/?text=$text'),
           mode: LaunchMode.externalApplication);
@@ -1425,14 +1393,6 @@ class _DetailScreenState extends State<DetailScreen> {
                   onTap: () {
                     Navigator.pop(context);
                     _reportAd();
-                  },
-                ),
-                _SheetOption(
-                  icon: Icons.share_outlined,
-                  label: 'Partager sur WhatsApp',
-                  onTap: () {
-                    Navigator.pop(context);
-                    _share();
                   },
                 ),
                 _SheetOption(

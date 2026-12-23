@@ -368,8 +368,8 @@ class _AccountScreenState extends State<AccountScreen> {
     if (q.promo) {
       message = 'Publication illimitée en ce moment : publiez librement !';
     } else if (exhausted) {
-      message = 'Quota atteint : vous pourrez publier à nouveau '
-          'à partir du $renewal.';
+      message = 'Quota gratuit atteint. Vous pouvez continuer à publier : '
+          'les annonces sont payantes jusqu\'au $renewal.';
     } else {
       message = 'Il vous reste $remaining annonce${remaining > 1 ? 's' : ''} '
           'pour cette période. Nouveau quota le $renewal.';
