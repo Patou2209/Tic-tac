@@ -186,6 +186,18 @@ class AdsService {
     }
   }
 
+  /// Une annonce par son identifiant (lien partagé, notification).
+  Future<AdModel?> fetchById(String adId) async {
+    try {
+      final doc = await _db.collection('ads').doc(adId).get();
+      if (!doc.exists) return null;
+      return _fromFirestore(doc.id, doc.data() ?? {});
+    } catch (e) {
+      if (kDebugMode) debugPrint('AdsService.fetchById error: $e');
+      return null;
+    }
+  }
+
   /// Annonces d'un utilisateur (tous statuts confondus)
   Future<List<AdModel>> fetchByUser(String userId) async {
     try {

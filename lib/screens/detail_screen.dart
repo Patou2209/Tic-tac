@@ -1272,8 +1272,13 @@ class _DetailScreenState extends State<DetailScreen> {
   Future<void> _whatsappSeller() async {
     final digits = _sellerDigits;
     if (digits.isEmpty) return _noPhone();
+    final ad = widget.ad;
     final text = Uri.encodeComponent(
-        'Bonjour ! Je suis intéressé(e) par votre annonce "${widget.ad.title}" (${widget.ad.priceDisplay}) vue sur Tic-Tac.');
+      'Bonjour, je suis intéressé(e) par votre annonce sur Tic-Tac.\n'
+      '*${ad.title}* — ${ad.priceDisplay}\n'
+      'Réf. ${adRef(ad.id)}\n'
+      '${adLink(ad.id)}',
+    );
     final uri = Uri.parse('https://wa.me/$digits?text=$text');
     try {
       final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
@@ -1310,11 +1315,12 @@ class _DetailScreenState extends State<DetailScreen> {
     final ref = adRef(ad.id);
     final link = adLink(ad.id);
 
-    // Message court : l'aperçu du lien affiche déjà photo et détails.
-    final message = '*${ad.title}*\n'
-        '${ad.priceDisplay} · ${ad.location}\n'
-        '$link\n'
-        'Réf. $ref · Tic-Tac';
+    // Message volontairement court : WhatsApp enrichit le lien avec la
+    // photo et les détails de l'annonce (balises Open Graph de la page
+    // d'aperçu). Le lien ouvre l'application si elle est installée.
+    final message = '*${ad.title}* — ${ad.priceDisplay}\n'
+        '📍 ${ad.location} · Réf. $ref\n'
+        '$link';
 
     final text = Uri.encodeComponent(message);
     try {

@@ -429,6 +429,9 @@ const escapeHtml = (v) =>
 const shortRef = (id) =>
   "TT-" + String(id || "").replace(/[^a-zA-Z0-9]/g, "").slice(-6).toUpperCase();
 
+const PLAY_URL =
+  "https://play.google.com/store/apps/details?id=com.tictac.annonces";
+
 exports.adPreview = onRequest(
   { region: "europe-west1", cors: true, invoker: "public" },
   async (req, res) => {
@@ -438,7 +441,7 @@ exports.adPreview = onRequest(
 
     let title = "Tic-Tac — Achetez & Vendez partout en RDC";
     let description =
-      "Découvrez les petites annonces de Tic-Tac, votre Marché 100% Congolais.";
+      "Découvrez les petites annonces de Tic-Tac, votre place de marché 100% congolais.";
     let image = "";
     let price = "";
     let location = "";
@@ -524,6 +527,9 @@ ${safeImg ? `<meta name="twitter:image" content="${safeImg}">` : ""}
  p{font-size:14px;line-height:1.5;color:#3C4B42;margin:0 0 18px}
  a.btn{display:block;text-align:center;background:#0E6B2D;color:#fff;
        text-decoration:none;font-weight:700;padding:14px;border-radius:12px}
+ a.btn2{display:block;text-align:center;background:#fff;color:#0E6B2D;
+        text-decoration:none;font-weight:700;padding:13px;border-radius:12px;
+        border:1.5px solid #0E6B2D;margin-top:10px}
  .brand{text-align:center;color:#5B6B60;font-size:12px;margin-top:14px}
 </style>
 </head>
@@ -536,10 +542,39 @@ ${safeImg ? `<meta name="twitter:image" content="${safeImg}">` : ""}
    ${price ? `<div class="price">${escapeHtml(price)}</div>` : ""}
    ${location ? `<p class="meta">📍 ${escapeHtml(location)}</p>` : ""}
    <p>${safeDesc}</p>
-   <a class="btn" href="https://play.google.com/store/apps/details?id=com.tictac.annonces">Ouvrir dans Tic-Tac</a>
+   <a class="btn" id="open" href="tictac://annonce/${encodeURIComponent(id)}">Ouvrir dans l'application</a>
+   <a class="btn2" href="${PLAY_URL}">Installer Tic-Tac</a>
    <div class="brand">Tic-Tac — Achetez &amp; Vendez partout en RDC</div>
   </div>
  </div>
+<script>
+(function () {
+  // Les robots sociaux (WhatsApp, Facebook) ne doivent pas etre rediriges :
+  // ils doivent lire les balises Open Graph pour composer l'apercu.
+  var ua = navigator.userAgent || "";
+  if (/bot|crawler|spider|facebookexternalhit|WhatsApp|Twitterbot|Slackbot/i.test(ua)) return;
+  if (!/Android/i.test(ua)) return;
+
+  var id = ${JSON.stringify(id)};
+  var play = ${JSON.stringify(PLAY_URL)};
+
+  // Intent Android : ouvre l'application si elle est installee,
+  // sinon Android bascule de lui-meme vers la fiche Play Store.
+  var intent = "intent://annonce/" + encodeURIComponent(id) +
+    "#Intent;scheme=tictac;package=com.tictac.annonces;" +
+    "S.browser_fallback_url=" + encodeURIComponent(play) + ";end";
+
+  document.getElementById("open").setAttribute("href", intent);
+
+  // Tentative automatique a l'arrivee, une seule fois.
+  try {
+    if (!sessionStorage.getItem("tt_tried")) {
+      sessionStorage.setItem("tt_tried", "1");
+      window.location.replace(intent);
+    }
+  } catch (e) {}
+})();
+</script>
 </body>
 </html>`);
   }

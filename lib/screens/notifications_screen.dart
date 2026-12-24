@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../models/ad_model.dart';
+import '../services/ads_service.dart';
 import '../services/notifications_service.dart';
 import '../theme/app_theme.dart';
+import 'detail_screen.dart';
 
 /// Boîte de réception de l'utilisateur : décisions prises sur ses
 /// annonces (paiement confirmé, paiement non confirmé) et informations
@@ -16,6 +19,9 @@ class NotificationsScreen extends StatefulWidget {
 class _NotificationsScreenState extends State<NotificationsScreen> {
   List<AppNotification> _items = [];
   bool _loading = true;
+
+  /// Identifiant de la notification en cours d'ouverture.
+  String? _opening;
 
   @override
   void initState() {
@@ -91,13 +97,39 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         ],
       );
 
+  /// Ouvre l'annonce concernée par la notification.
+  Future<void> _openAd(AppNotification n) async {
+    if (n.adId.isEmpty) return;
+    final messenger = ScaffoldMessenger.of(context);
+    final navigator = Navigator.of(context);
+    setState(() => _opening = n.id);
+    AdModel? ad;
+    try {
+      ad = await AdsService.instance.fetchById(n.adId);
+    } catch (_) {
+      ad = null;
+    }
+    if (!mounted) return;
+    setState(() => _opening = null);
+    if (ad == null) {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Cette annonce n\'est plus disponible.')),
+      );
+      return;
+    }
+    await navigator.push(
+      MaterialPageRoute(builder: (_) => DetailScreen(ad: ad!)),
+    );
+  }
+
   Widget _tile(AppNotification n) {
     final (color, icon) = switch (n.type) {
       'payment_approved' => (AppColors.primaryGreen, Icons.verified_rounded),
       'payment_rejected' => (AppColors.accentOrange, Icons.info_rounded),
       _ => (Colors.blueGrey, Icons.campaign_rounded),
     };
-    return Container(
+    final cliquable = n.adId.isNotEmpty;
+    final contenu = Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
@@ -141,10 +173,40 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                         fontSize: 13,
                         height: 1.45,
                         color: AppColors.textSecondary)),
+                if (cliquable) ...[
+                  const SizedBox(height: 10),
+                  Row(children: [
+                    if (_opening == n.id)
+                      const SizedBox(
+                        width: 13,
+                        height: 13,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    else
+                      Icon(Icons.open_in_new_rounded, size: 14, color: color),
+                    const SizedBox(width: 6),
+                    Text(
+                      _opening == n.id ? 'Ouverture…' : 'Voir l\'annonce',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: color),
+                    ),
+                  ]),
+                ],
               ],
             ),
           ),
         ],
+      ),
+    );
+    if (!cliquable) return contenu;
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: _opening == null ? () => _openAd(n) : null,
+        child: contenu,
       ),
     );
   }
