@@ -29,8 +29,15 @@
             <!-- Liens d'annonces partages sur WhatsApp : ouvrent directement
                  l'annonce dans l'application lorsqu'elle est installee.
                  Sans l'application, le navigateur affiche la page d'apercu
-                 qui propose son installation. -->
-            <intent-filter android:autoVerify="true">
+                 qui propose son installation.
+
+                 Pas d'android:autoVerify ici : le domaine cloudfunctions.net
+                 est mutualise par Google, nous ne pouvons pas y deposer le
+                 fichier /.well-known/assetlinks.json exige par la validation
+                 App Links. L'ouverture passe de toute facon par l'intent
+                 Android emis par la page d'apercu, qui ne demande aucune
+                 verification de domaine. -->
+            <intent-filter>
                 <action android:name="android.intent.action.VIEW"/>
                 <category android:name="android.intent.category.DEFAULT"/>
                 <category android:name="android.intent.category.BROWSABLE"/>

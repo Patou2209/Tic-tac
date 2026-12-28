@@ -8,6 +8,7 @@ import '../services/ads_service.dart';
 import '../services/auth_service.dart';
 import '../services/storage_service.dart';
 import '../services/quota_service.dart';
+import '../services/settings_service.dart';
 import '../services/draft_service.dart';
 import 'payment_screen.dart';
 import '../theme/app_theme.dart';
@@ -43,6 +44,9 @@ class _PostAdScreenState extends State<PostAdScreen>
   /// Quota d'annonces gratuites (affiché avant publication).
   FreeAdsQuota? _quota;
 
+  /// Prix d'une annonce payante, tel que configuré par l'administrateur.
+  String? _prixAnnonce;
+
   static String _hash(Uint8List bytes) => sha256.convert(bytes).toString();
 
   String? _category;
@@ -63,7 +67,10 @@ class _PostAdScreenState extends State<PostAdScreen>
       _category == 'Électronique' ||
       _category == 'Maison & Jardin' ||
       _category == 'Bureaux' ||
-      _category == 'Électroménager';
+      _category == 'Électroménager' ||
+      _category == 'Mode' ||
+      _category == 'Sports & Loisirs' ||
+      _category == 'Bébé & Enfant';
   bool _busy = false;
   String? _error;
 
@@ -128,6 +135,12 @@ class _PostAdScreenState extends State<PostAdScreen>
     } else {
       QuotaService.instance.status().then((q) {
         if (mounted) setState(() => _quota = q);
+      }).catchError((_) {});
+      SettingsService.instance.fetch().then((s) {
+        if (!mounted) return;
+        final usd = s.adPriceUsd;
+        setState(() => _prixAnnonce =
+            '${usd % 1 == 0 ? usd.toInt() : usd} \$');
       }).catchError((_) {});
       // Reprise d'une saisie interrompue (retour arrière, fermeture
       // de l'application, passage par Mobile Money...).
@@ -920,9 +933,9 @@ class _PostAdScreenState extends State<PostAdScreen>
   }
 
   String _quotaExhaustedMessage(FreeAdsQuota q) =>
-      'Vos ${q.allowance} annonces gratuites sont utilisées. '
-      'Vous pouvez continuer à publier : cette annonce est payante, '
-      'le règlement vous sera proposé juste après la publication.';
+      'Vous avez utilisé vos ${q.allowance} annonces gratuites du mois. '
+      'Continuez à publier pour seulement '
+      '${_prixAnnonce ?? '2 \$'} par annonce.';
 
   Widget _quotaBanner(FreeAdsQuota q) {
     final free = q.canPublishFree;

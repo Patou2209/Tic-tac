@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'photo_viewer_screen.dart';
 import '../theme/app_theme.dart';
 import '../models/ad_model.dart';
 import '../services/ads_service.dart';
@@ -270,7 +271,10 @@ class _DetailScreenState extends State<DetailScreen> {
                 controller: _photoController,
                 itemCount: _photos.length,
                 onPageChanged: (i) => setState(() => _currentPhoto = i),
-                itemBuilder: (_, i) => _PhotoSlide(url: _photos[i]),
+                itemBuilder: (_, i) => GestureDetector(
+                  onTap: () => _openPhotoViewer(i),
+                  child: _PhotoSlide(url: _photos[i]),
+                ),
               ),
             // Gradient overlay bas → transparence
             Positioned(
@@ -1309,6 +1313,19 @@ class _DetailScreenState extends State<DetailScreen> {
   /// qui permettent à WhatsApp d'afficher photo, titre et description.
   static String adLink(String id) =>
       'https://europe-west1-tic-tac-efc69.cloudfunctions.net/adPreview/$id';
+
+  /// Affiche la photo en grand : l'acheteur peut l'examiner en détail
+  /// (zoom par pincement, double-tape) avant de contacter le vendeur.
+  void _openPhotoViewer(int index) {
+    if (_photos.isEmpty) return;
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => PhotoViewerScreen(
+        photos: _photos,
+        initialIndex: index,
+        title: widget.ad.title,
+      ),
+    ));
+  }
 
   Future<void> _share() async {
     final ad = widget.ad;

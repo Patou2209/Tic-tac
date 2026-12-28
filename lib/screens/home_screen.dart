@@ -53,7 +53,7 @@ class _HomeScreenState extends State<HomeScreen> {
   final List<_BannerData> _banners = const [
     _BannerData(
       title: 'Achetez & Vendez\npartout en RDC',
-      subtitle: 'Votre place de marché 100% congolais',
+      subtitle: 'Tout un marché, près de chez vous.',
       accent: Color(0xFFFF5733),
       icon: Icons.storefront_outlined,
       bgFrom: Color(0xFF0E6B2D),
@@ -61,7 +61,7 @@ class _HomeScreenState extends State<HomeScreen> {
     ),
     _BannerData(
       title: 'Bonnes affaires\nprès de chez vous',
-      subtitle: 'Kinshasa · Lubumbashi · Goma · +',
+      subtitle: 'Kinshasa · Lubumbashi · Goma · Et partout ailleurs',
       accent: Color(0xFFFFB300),
       icon: Icons.local_offer_outlined,
       bgFrom: Color(0xFF1565C0),
@@ -673,7 +673,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           color: AppColors.textPrimary,
                           letterSpacing: -0.3)),
                   SizedBox(height: 2),
-                  Text('À Kinshasa et partout en RDC',
+                  Text('Partout en RD Congo',
                       style:
                           TextStyle(fontSize: 12, color: AppColors.textLight)),
                 ],
