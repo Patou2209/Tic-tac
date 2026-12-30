@@ -119,6 +119,8 @@ class AdsService {
       await _db.collection('ads').doc(adId).update({
         'payment_status': AdPayment.approved,
         'payment_approved_at': FieldValue.serverTimestamp(),
+        // Reference de l'anciennete affichee cote utilisateur.
+        'online_at': FieldValue.serverTimestamp(),
       });
       // Prévenir l'annonceur : son annonce est en ligne.
       await NotificationsService.instance.notifyPaymentApproved(
@@ -248,6 +250,37 @@ class AdsService {
   }
 
   /// Supprime définitivement une annonce
+  /// Durée au-delà de laquelle une annonce jamais réglée est abandonnée.
+  static const Duration kUnpaidAdLifetime = Duration(hours: 24);
+
+  /// Supprime les annonces restées impayées plus de 24 heures.
+  ///
+  /// Sans cela, chaque publication abandonnée en cours de paiement
+  /// resterait indéfiniment dans la file de l'administrateur et
+  /// encombrerait la base pour rien.
+  Future<int> purgeUnpaidAds() async {
+    try {
+      final limite = DateTime.now().subtract(kUnpaidAdLifetime);
+      final snap = await _db
+          .collection('ads')
+          .where('payment_status', isEqualTo: AdPayment.pending)
+          .get();
+      var supprimees = 0;
+      for (final d in snap.docs) {
+        final ts = d.data()['created_at'];
+        if (ts is! Timestamp) continue;
+        if (ts.toDate().isAfter(limite)) continue;
+        await deleteAd(d.id);
+        supprimees++;
+      }
+      if (supprimees > 0) _cache = null;
+      return supprimees;
+    } catch (e) {
+      if (kDebugMode) debugPrint('AdsService.purgeUnpaidAds: $e');
+      return 0;
+    }
+  }
+
   Future<String?> deleteAd(String adId) async {
     try {
       await _db.collection('ads').doc(adId).delete();
@@ -346,6 +379,18 @@ class AdsService {
         created = DateTime.now();
       }
 
+      // L'ancienneté affichée part de la MISE EN LIGNE, pas du dépôt :
+      // une annonce payante n'est visible qu'après validation du règlement,
+      // il serait trompeur de la dater de sa soumission.
+      DateTime online = created;
+      for (final k in ['online_at', 'payment_approved_at']) {
+        final v = data[k];
+        if (v is Timestamp) {
+          online = v.toDate();
+          break;
+        }
+      }
+
       final rawPhotos = data['photos'];
       final photos = rawPhotos is List
           ? rawPhotos.whereType<String>().toList()
@@ -362,7 +407,7 @@ class AdsService {
         isNegotiable: (data['is_negotiable'] as bool?) ?? false,
         isFree: (data['is_free'] as bool?) ?? false,
         location: (data['location'] as String?) ?? 'RD Congo',
-        timeAgo: _timeAgo(created),
+        timeAgo: _timeAgo(online),
         imageUrl: (data['image_url'] as String?) ??
             (photos.isNotEmpty ? photos.first : ''),
         category: (data['category'] as String?) ?? 'Divers',
@@ -467,6 +512,11 @@ class AdsService {
         'status': AdStatus.active,
         'currency': currency,
         'payment_status': paymentStatus,
+        // Date de mise en ligne : immediate si l'annonce est deja reglee
+        // (gratuite ou payee sur le solde), sinon posee a la validation.
+        if (paymentStatus != AdPayment.pending &&
+            paymentStatus != AdPayment.reviewing)
+          'online_at': FieldValue.serverTimestamp(),
         'condition': condition,
         'job_type': jobType,
         'positions_count': positionsCount,

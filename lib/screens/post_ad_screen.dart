@@ -9,6 +9,7 @@ import '../services/auth_service.dart';
 import '../services/storage_service.dart';
 import '../services/quota_service.dart';
 import '../services/settings_service.dart';
+import '../services/wallet_service.dart';
 import '../services/draft_service.dart';
 import 'payment_screen.dart';
 import '../theme/app_theme.dart';
@@ -70,7 +71,8 @@ class _PostAdScreenState extends State<PostAdScreen>
       _category == 'Électroménager' ||
       _category == 'Mode' ||
       _category == 'Sports & Loisirs' ||
-      _category == 'Bébé & Enfant';
+      _category == 'Bébé & Enfant' ||
+      _category == 'Autres';
   bool _busy = false;
   String? _error;
 
@@ -177,6 +179,21 @@ class _PostAdScreenState extends State<PostAdScreen>
         'salaryMax': _salaryMaxCtrl.text,
         'quantity': _quantityCtrl.text,
       };
+
+  /// Enregistrement demandé explicitement par l'utilisateur.
+  Future<void> _saveDraftManually() async {
+    final messenger = ScaffoldMessenger.of(context);
+    await _saveDraft();
+    if (!mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(
+        content: Text('Brouillon enregistré. Vous le retrouverez '
+            'à votre prochaine visite.'),
+        backgroundColor: AppColors.primaryGreen,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   Future<void> _saveDraft() async {
     if (_isEdit || _published) return;
@@ -515,6 +532,7 @@ class _PostAdScreenState extends State<PostAdScreen>
     String? err;
     // Vrai si le quota gratuit est épuisé : l'annonce devra être payée.
     bool payantAd = false;
+    bool payeParSolde = false;
     String? nouvelleAnnonceId;
     if (_isEdit) {
       err = await AdsService.instance.updateAd(
@@ -551,6 +569,17 @@ class _PostAdScreenState extends State<PostAdScreen>
       final quota = await QuotaService.instance.status();
       payantAd = !quota.canPublishFree;
 
+      // Quota epuise : si le portefeuille est suffisamment approvisionne,
+      // l'annonce est reglee immediatement sur le solde et mise en ligne
+      // sans passer par une nouvelle operation Mobile Money.
+      if (payantAd) {
+        final prix = (await SettingsService.instance.fetch()).adPriceUsd;
+        if (prix > 0 && await WalletService.instance.debit(prix)) {
+          payantAd = false;
+          payeParSolde = true;
+        }
+      }
+
       err = await AdsService.instance.publishAd(
         title: title,
         description: desc,
@@ -566,8 +595,9 @@ class _PostAdScreenState extends State<PostAdScreen>
         photos: photoUris,
         photoHashes: List.of(_photoHashes),
         currency: _currency,
-        paymentStatus:
-            payantAd ? AdPayment.pending : AdPayment.free,
+        paymentStatus: payantAd
+            ? AdPayment.pending
+            : (payeParSolde ? AdPayment.approved : AdPayment.free),
         promoFree: quota.promo,
         condition: condition,
         jobType: jobType,
@@ -578,7 +608,7 @@ class _PostAdScreenState extends State<PostAdScreen>
 
       // Décompter l'annonce du quota (sauf publication illimitée
       // ou annonce payante, qui ne consomme aucun crédit gratuit).
-      if (err == null && !quota.promo && !payantAd) {
+      if (err == null && !quota.promo && !payantAd && !payeParSolde) {
         await QuotaService.instance.consumeOne(quota);
       }
       if (err == null && payantAd) {
@@ -600,6 +630,38 @@ class _PostAdScreenState extends State<PostAdScreen>
     _published = true;
     await DraftService.instance.clear();
     if (!mounted) return;
+
+    if (payeParSolde) {
+      final reste = await WalletService.instance.balance();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: const Row(children: [
+            Icon(Icons.check_circle_rounded, color: AppColors.primaryGreen),
+            SizedBox(width: 10),
+            Expanded(child: Text('Annonce en ligne')),
+          ]),
+          content: Text(
+            'Votre annonce a été réglée sur votre solde et publiée '
+            'immédiatement.\n\nSolde restant : '
+            '${reste.toStringAsFixed(reste % 1 == 0 ? 0 : 2)} \$',
+          ),
+          actions: [
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                  backgroundColor: AppColors.primaryGreen,
+                  foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Parfait'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted) return;
+    }
 
     if (payantAd && nouvelleAnnonceId != null) {
       Navigator.of(context).pushReplacement(MaterialPageRoute(
@@ -892,6 +954,28 @@ class _PostAdScreenState extends State<PostAdScreen>
                                 fontSize: 12.5, color: Colors.red))),
                   ]),
                 ),
+
+              // Enregistrement manuel : l'utilisateur garde la main sur
+              // son brouillon sans devoir quitter l'ecran pour le declencher.
+              if (!_isEdit) ...[
+                SizedBox(
+                  height: 46,
+                  child: OutlinedButton.icon(
+                    onPressed: _busy ? null : _saveDraftManually,
+                    icon: const Icon(Icons.bookmark_border_rounded, size: 18),
+                    label: const Text('Enregistrer le brouillon'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: AppColors.primaryGreen,
+                      side: const BorderSide(color: AppColors.primaryGreen),
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12)),
+                      textStyle: const TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
 
               SizedBox(
                 height: 52,

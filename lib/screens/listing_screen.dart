@@ -28,6 +28,12 @@ class _ListingScreenState extends State<ListingScreen> {
   String _sortBy = 'recent';
   final Set<String> _activeFilters = {};
   RangeValues _priceRange = const RangeValues(0, 200000000);
+
+  /// Ville filtree (null = toutes les villes).
+  String? _filterCity;
+
+  /// Devise de la fourchette de prix : 'FC' ou 'USD'.
+  String _filterCurrency = 'FC';
   String? _selectedCategory;
   final TextEditingController _searchCtrl = TextEditingController();
 
@@ -108,8 +114,13 @@ class _ListingScreenState extends State<ListingScreen> {
           return false;
         }
       }
-      // La fourchette de prix est exprimée en FC
-      if (ad.price != null && ad.currency != 'USD') {
+      // Ville : une annonce de Matadi ne doit pas remonter sur Goma.
+      if (_filterCity != null && ad.location != _filterCity) return false;
+
+      // La fourchette ne s'applique qu'aux annonces libellées dans la
+      // devise choisie : comparer des francs à des dollars n'aurait
+      // aucun sens pour l'acheteur.
+      if (ad.price != null && ad.currency == _filterCurrency) {
         if (ad.price! < _priceRange.start || ad.price! > _priceRange.end) {
           return false;
         }
@@ -662,12 +673,16 @@ class _ListingScreenState extends State<ListingScreen> {
         activeFilters: _activeFilters,
         priceRange: _priceRange,
         conditionFilters: _conditionFilters,
-        onApply: (filters, range) {
+        city: _filterCity,
+        currency: _filterCurrency,
+        onApply: (filters, range, city, currency) {
           setState(() {
             _activeFilters
               ..clear()
               ..addAll(filters);
             _priceRange = range;
+            _filterCity = city;
+            _filterCurrency = currency;
           });
         },
       ),
@@ -679,9 +694,13 @@ class _ListingScreenState extends State<ListingScreen> {
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
+      isScrollControlled: true,
       builder: (_) => SafeArea(
         top: false,
         child: Container(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.8,
+          ),
           decoration: const BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
@@ -702,6 +721,11 @@ class _ListingScreenState extends State<ListingScreen> {
                 ),
               ),
               const Divider(height: 1),
+              Flexible(
+                child: ListView(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  children: [
               ListTile(
                 leading: Icon(
                   _selectedCategory == null
@@ -749,6 +773,9 @@ class _ListingScreenState extends State<ListingScreen> {
                   },
                 );
               }),
+                  ],
+                ),
+              ),
               const SizedBox(height: 12),
             ],
           ),
@@ -943,12 +970,16 @@ class _FilterSheet extends StatefulWidget {
   final Set<String> activeFilters;
   final RangeValues priceRange;
   final List<String> conditionFilters;
-  final void Function(Set<String>, RangeValues) onApply;
+  final String? city;
+  final String currency;
+  final void Function(Set<String>, RangeValues, String?, String) onApply;
 
   const _FilterSheet({
     required this.activeFilters,
     required this.priceRange,
     required this.conditionFilters,
+    required this.city,
+    required this.currency,
     required this.onApply,
   });
 
@@ -959,12 +990,29 @@ class _FilterSheet extends StatefulWidget {
 class _FilterSheetState extends State<_FilterSheet> {
   late Set<String> _filters;
   late RangeValues _range;
+  String? _city;
+  late String _currency;
+
+  /// Plafond de la fourchette selon la devise : les ordres de grandeur
+  /// n'ont rien de comparable entre francs et dollars.
+  double get _maxPrice => _currency == 'USD' ? 100000 : 200000000;
 
   @override
   void initState() {
     super.initState();
     _filters = Set.from(widget.activeFilters);
     _range = widget.priceRange;
+    _city = widget.city;
+    _currency = widget.currency;
+  }
+
+  void _changeCurrency(String c) {
+    if (c == _currency) return;
+    setState(() {
+      _currency = c;
+      // Nouvelle echelle : la fourchette repart au maximum.
+      _range = RangeValues(0, _maxPrice);
+    });
   }
 
   @override
@@ -995,7 +1043,12 @@ class _FilterSheetState extends State<_FilterSheet> {
                           fontWeight: FontWeight.w900,
                           color: AppColors.textPrimary)),
                   TextButton(
-                    onPressed: () => setState(() => _filters = {}),
+                    onPressed: () => setState(() {
+                      _filters = {};
+                      _city = null;
+                      _currency = 'FC';
+                      _range = RangeValues(0, _maxPrice);
+                    }),
                     child: const Text('Réinitialiser',
                         style: TextStyle(
                             color: AppColors.badgeUrgent,
@@ -1012,14 +1065,101 @@ class _FilterSheetState extends State<_FilterSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     // Price range
+                    // Ville
                     _FilterSection(
-                      title: 'Fourchette de prix (FC)',
+                      title: 'Ville',
+                      child: DropdownButtonFormField<String?>(
+                        initialValue: _city,
+                        isExpanded: true,
+                        decoration: InputDecoration(
+                          filled: true,
+                          fillColor: Colors.white,
+                          contentPadding: const EdgeInsets.symmetric(
+                              horizontal: 14, vertical: 4),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                const BorderSide(color: AppColors.divider),
+                          ),
+                          enabledBorder: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(12),
+                            borderSide:
+                                const BorderSide(color: AppColors.divider),
+                          ),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Toutes les villes',
+                                style: TextStyle(fontSize: 14)),
+                          ),
+                          ...rdcCities.map((c) => DropdownMenuItem<String?>(
+                                value: c,
+                                child: Text(c,
+                                    style: const TextStyle(fontSize: 14)),
+                              )),
+                        ],
+                        onChanged: (v) => setState(() => _city = v),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    // Devise de la fourchette
+                    _FilterSection(
+                      title: 'Devise',
+                      child: Row(
+                        children: ['FC', 'USD'].map((c) {
+                          final sel = _currency == c;
+                          return Expanded(
+                            child: Padding(
+                              padding: EdgeInsets.only(
+                                  right: c == 'FC' ? 8 : 0),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(10),
+                                onTap: () => _changeCurrency(c),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                      vertical: 11),
+                                  alignment: Alignment.center,
+                                  decoration: BoxDecoration(
+                                    color: sel
+                                        ? AppColors.primaryGreen
+                                        : Colors.white,
+                                    borderRadius: BorderRadius.circular(10),
+                                    border: Border.all(
+                                      color: sel
+                                          ? AppColors.primaryGreen
+                                          : AppColors.divider,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    c == 'FC' ? 'Francs (FC)' : 'Dollars (\$)',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: sel
+                                          ? Colors.white
+                                          : AppColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    _FilterSection(
+                      title: 'Fourchette de prix ($_currency)',
                       child: Column(
                         children: [
                           RangeSlider(
-                            values: _range,
+                            values: RangeValues(
+                              _range.start.clamp(0, _maxPrice),
+                              _range.end.clamp(0, _maxPrice),
+                            ),
                             min: 0,
-                            max: 200000000,
+                            max: _maxPrice,
                             divisions: 40,
                             activeColor: AppColors.primaryGreen,
                             inactiveColor: AppColors.divider,
@@ -1102,7 +1242,7 @@ class _FilterSheetState extends State<_FilterSheet> {
                 height: 50,
                 child: ElevatedButton(
                   onPressed: () {
-                    widget.onApply(_filters, _range);
+                    widget.onApply(_filters, _range, _city, _currency);
                     Navigator.pop(context);
                   },
                   style: ElevatedButton.styleFrom(
@@ -1133,7 +1273,7 @@ class _FilterSheetState extends State<_FilterSheet> {
           RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
           (m) => '${m[1]}.',
         );
-    return '$formatted FC';
+    return _currency == 'USD' ? '$formatted \$' : '$formatted FC';
   }
 }
 

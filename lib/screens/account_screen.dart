@@ -4,6 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/quota_service.dart';
+import '../services/wallet_service.dart';
+import 'wallet_screen.dart';
 import '../theme/app_theme.dart';
 import 'edit_profile_screen.dart';
 import 'my_ads_screen.dart';
@@ -24,6 +26,9 @@ class _AccountScreenState extends State<AccountScreen> {
   bool _loading = true;
   FreeAdsQuota? _quota;
 
+  /// Solde du portefeuille, en dollars.
+  double _solde = 0;
+
   @override
   void initState() {
     super.initState();
@@ -35,15 +40,20 @@ class _AccountScreenState extends State<AccountScreen> {
     final isAdmin = (p?['role'] as String?) == 'admin';
     // Quota d'annonces gratuites de la période en cours
     FreeAdsQuota? quota;
+    double solde = 0;
     if (!isAdmin) {
       try {
         quota = await QuotaService.instance.status();
+      } catch (_) {}
+      try {
+        solde = await WalletService.instance.balance();
       } catch (_) {}
     }
     if (mounted) {
       setState(() {
         _profile = p;
         _quota = quota;
+        _solde = solde;
         _loading = false;
       });
     }
@@ -201,6 +211,10 @@ class _AccountScreenState extends State<AccountScreen> {
                   ],
 
                   // ── Quota annonces gratuites ─────────────
+                  if (role != 'admin') ...[
+                    _walletCard(),
+                    const SizedBox(height: 14),
+                  ],
                   if (role != 'admin' && _quota != null) ...[
                     _quotaCard(_quota!),
                     const SizedBox(height: 20),
@@ -349,6 +363,81 @@ class _AccountScreenState extends State<AccountScreen> {
                 elevation: 0,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(10)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Solde du portefeuille + accès à la recharge.
+  Widget _walletCard() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border:
+            Border.all(color: AppColors.primaryGreen.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(
+              width: 38,
+              height: 38,
+              decoration: BoxDecoration(
+                color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(Icons.account_balance_wallet_outlined,
+                  color: AppColors.primaryGreen, size: 19),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Solde disponible',
+                      style: TextStyle(
+                          fontSize: 12.5,
+                          color: AppColors.textSecondary,
+                          fontWeight: FontWeight.w600)),
+                  const SizedBox(height: 2),
+                  Text(
+                    '${_solde.toStringAsFixed(_solde % 1 == 0 ? 0 : 2)} \$',
+                    style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w900,
+                        color: AppColors.primaryGreen),
+                  ),
+                ],
+              ),
+            ),
+          ]),
+          const SizedBox(height: 14),
+          SizedBox(
+            width: double.infinity,
+            height: 44,
+            child: ElevatedButton.icon(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const WalletScreen(),
+                ));
+                if (mounted) _load();
+              },
+              icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+              label: const Text('Recharger mon compte'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppColors.accentOrange,
+                foregroundColor: Colors.white,
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12)),
+                textStyle: const TextStyle(
+                    fontSize: 14.5, fontWeight: FontWeight.w800),
               ),
             ),
           ),

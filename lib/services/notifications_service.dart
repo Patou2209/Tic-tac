@@ -94,6 +94,17 @@ class NotificationsService {
     }
   }
 
+  /// Supprime définitivement une notification.
+  Future<String?> delete(String id) async {
+    try {
+      await _db.collection('notifications').doc(id).delete();
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('NotificationsService.delete: $e');
+      return 'Suppression impossible.';
+    }
+  }
+
   /// Marque toutes les notifications de l'utilisateur comme lues.
   Future<void> markAllRead() async {
     final uid = FirebaseAuth.instance.currentUser?.uid;

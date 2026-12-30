@@ -23,6 +23,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
   /// Identifiant de la notification en cours d'ouverture.
   String? _opening;
 
+  /// Notifications non lues à l'ouverture : mises en évidence.
+  Set<String> _nouvelles = {};
+
   @override
   void initState() {
     super.initState();
@@ -35,6 +38,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!mounted) return;
     setState(() {
       _items = list;
+      // Les non-lues restent mises en évidence pendant la consultation :
+      // l'utilisateur voit d'un coup d'œil ce qui est nouveau.
+      _nouvelles = list.where((n) => !n.read).map((n) => n.id).toSet();
       _loading = false;
     });
     // Consultées : on efface la pastille.
@@ -64,7 +70,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     padding: const EdgeInsets.all(14),
                     itemCount: _items.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 10),
-                    itemBuilder: (_, i) => _tile(_items[i]),
+                    itemBuilder: (_, i) => _dismissible(_items[i]),
                   ),
                 ),
     );
@@ -96,6 +102,42 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           ),
         ],
       );
+
+  /// Permet de supprimer la notification par glissement latéral.
+  Widget _dismissible(AppNotification n) => Dismissible(
+        key: ValueKey(n.id),
+        direction: DismissDirection.endToStart,
+        background: Container(
+          alignment: Alignment.centerRight,
+          padding: const EdgeInsets.only(right: 20),
+          decoration: BoxDecoration(
+            color: Colors.redAccent.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: const Icon(Icons.delete_outline_rounded,
+              color: Colors.redAccent),
+        ),
+        onDismissed: (_) => _delete(n),
+        child: _tile(n),
+      );
+
+  Future<void> _delete(AppNotification n) async {
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() {
+      _items = _items.where((e) => e.id != n.id).toList();
+      _nouvelles.remove(n.id);
+    });
+    final err = await NotificationsService.instance.delete(n.id);
+    if (!mounted) return;
+    if (err != null) {
+      messenger.showSnackBar(SnackBar(content: Text(err)));
+      _load();
+    } else {
+      messenger.showSnackBar(
+        const SnackBar(content: Text('Notification supprimée.')),
+      );
+    }
+  }
 
   /// Ouvre l'annonce concernée par la notification.
   Future<void> _openAd(AppNotification n) async {
@@ -129,14 +171,15 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
       _ => (Colors.blueGrey, Icons.campaign_rounded),
     };
     final cliquable = n.adId.isNotEmpty;
+    final nouvelle = _nouvelles.contains(n.id);
     final contenu = Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: nouvelle ? color.withValues(alpha: 0.05) : Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
-            color: n.read ? AppColors.divider : color.withValues(alpha: 0.45),
-            width: n.read ? 1 : 1.4),
+            color: nouvelle ? color.withValues(alpha: 0.55) : AppColors.divider,
+            width: nouvelle ? 1.6 : 1),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -162,9 +205,34 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                           style: const TextStyle(
                               fontSize: 14.5, fontWeight: FontWeight.w800)),
                     ),
+                    if (nouvelle)
+                      Container(
+                        margin: const EdgeInsets.only(right: 8),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: color,
+                          borderRadius: BorderRadius.circular(20),
+                        ),
+                        child: const Text('NOUVEAU',
+                            style: TextStyle(
+                                fontSize: 9,
+                                fontWeight: FontWeight.w900,
+                                color: Colors.white,
+                                letterSpacing: 0.4)),
+                      ),
                     Text(n.timeAgo,
                         style: const TextStyle(
                             fontSize: 11, color: AppColors.textLight)),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(20),
+                      onTap: () => _delete(n),
+                      child: const Padding(
+                        padding: EdgeInsets.only(left: 6),
+                        child: Icon(Icons.close_rounded,
+                            size: 16, color: AppColors.textLight),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 6),

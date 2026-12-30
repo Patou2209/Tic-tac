@@ -44,7 +44,13 @@ service cloud.firestore {
         && !request.resource.data.diff(resource.data).affectedKeys()
               .hasAny(userProtectedFields())
         && request.resource.data.get('certification_status', 'none')
-              in ['none', 'pending', 'reviewing'];
+              in ['none', 'pending', 'reviewing']
+        // Le solde ne peut que DIMINUER depuis l'application (paiement
+        // d'une annonce). Tout credit passe par la validation d'une
+        // recharge, reservee a l'administrateur.
+        && request.resource.data.get('wallet_usd', 0)
+             <= resource.data.get('wallet_usd', 0)
+        && request.resource.data.get('wallet_usd', 0) >= 0;
 
       // Administrateurs : gestion complète, sauf rétrograder l'admin principal.
       allow update: if isAdmin()
@@ -102,6 +108,26 @@ service cloud.firestore {
     // ─── Notifications : chacun ne voit que les siennes ───────
     // L'admin les crée en validant ou refusant un paiement ;
     // le destinataire peut seulement les lire et les marquer lues.
+    // Recharges du portefeuille : l'utilisateur cree et declare la sienne,
+    // seul l'administrateur peut la valider (et crediter le solde).
+    match /topups/{topUpId} {
+      allow read: if isAdmin()
+                  || (request.auth != null
+                      && request.auth.uid == resource.data.user_id);
+      allow create: if request.auth != null
+                    && request.auth.uid == request.resource.data.user_id
+                    && request.resource.data.status == 'pending';
+      allow update: if isAdmin()
+                    || (request.auth != null
+                        && request.auth.uid == resource.data.user_id
+                        && request.resource.data.diff(resource.data)
+                             .affectedKeys()
+                             .hasOnly(['method', 'payer_number',
+                                       'reference', 'status', 'declared_at'])
+                        && request.resource.data.status == 'reviewing');
+      allow delete: if isAdmin();
+    }
+
     match /notifications/{notifId} {
       allow read: if request.auth != null
                   && request.auth.uid == resource.data.user_id;
@@ -110,7 +136,10 @@ service cloud.firestore {
                     && request.auth.uid == resource.data.user_id
                     && request.resource.data.diff(resource.data)
                          .affectedKeys().hasOnly(['read']);
-      allow delete: if isAdmin();
+      // L'utilisateur peut effacer ses propres notifications.
+      allow delete: if isAdmin()
+                    || (request.auth != null
+                        && request.auth.uid == resource.data.user_id);
     }
   }
 }

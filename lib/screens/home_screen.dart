@@ -98,6 +98,9 @@ class _HomeScreenState extends State<HomeScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadAds();
       _reprendreOperationEnCours();
+      // Menage : les annonces jamais reglees au-dela de 24 h sont
+      // abandonnees, pour ne pas encombrer la file de l'administrateur.
+      unawaited(AdsService.instance.purgeUnpaidAds());
     });
   }
 
