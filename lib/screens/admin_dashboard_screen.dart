@@ -4,7 +4,9 @@ import '../services/ads_service.dart';
 import '../services/admin_service.dart';
 import '../services/auth_service.dart';
 import '../services/settings_service.dart';
+import '../services/wallet_service.dart';
 import 'admin_payments_tab.dart';
+import 'admin_topups_tab.dart';
 import 'admin_users_screen.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_image.dart';
@@ -38,10 +40,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   /// Paiements déclarés par les annonceurs et attendant une validation.
   int _pendingPayments = 0;
 
+  /// Recharges de portefeuille déclarées et attendant une vérification.
+  int _pendingTopUps = 0;
+
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 5, vsync: this);
+    _tabs = TabController(length: 6, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -61,11 +66,13 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
       final results = await Future.wait([
         AdsService.instance.fetchAll(forceRefresh: true),
         AdminService.instance.usersCount(),
+        WalletService.instance.pendingTopUps(),
       ]);
       if (!mounted) return;
       setState(() {
         _ads = results[0] as List<AdModel>;
         _usersCount = results[1] as int;
+        _pendingTopUps = (results[2] as List).length;
         _pendingPayments = _ads
             .where((a) => a.paymentStatus == AdPayment.reviewing)
             .length;
@@ -132,6 +139,31 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 ],
               ),
             ),
+            Tab(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Recharges'),
+                  // Pastille : recharges en attente de verification.
+                  if (_pendingTopUps > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: AppColors.accentOrange,
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: Text('$_pendingTopUps',
+                          style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 10,
+                              fontWeight: FontWeight.w800)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
             const Tab(text: 'Publicités'),
             const Tab(text: 'Admins'),
             const Tab(text: 'Paramètres'),
@@ -148,6 +180,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                     children: [
                       _adsTab(),
                       AdminPaymentsTab(onChanged: _load),
+                      AdminTopUpsTab(onChanged: _load),
                       const AdminPromotionsTab(),
                       const AdminManagementTab(),
                       AdminSettingsTab(onSaved: _load),
@@ -576,6 +609,9 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
   bool _loading = true;
   bool _busy = false;
 
+  /// Packs de recharge, modifiables par l'administrateur.
+  List<TopUpPackConfig> _packs = const [];
+
   @override
   void initState() {
     super.initState();
@@ -597,6 +633,7 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     _contactWaCtrl.text = s.contactWhatsapp;
     _contactAddrCtrl.text = s.contactAddress;
     _unlimited = s.promoFreeAds;
+    _packs = List.of(s.topUpPacks);
     setState(() => _loading = false);
   }
 
@@ -660,6 +697,7 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
       promoFreeAds: _unlimited,
       promotionsEnabled: c.promotionsEnabled,
       promotionsRotationSeconds: c.promotionsRotationSeconds,
+      topUpPacks: _packs.isEmpty ? kDefaultTopUpPacks : _packs,
     );
     final err = await SettingsService.instance.save(settings);
     if (!mounted) return;
@@ -669,6 +707,117 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
       backgroundColor: err == null ? AppColors.primaryGreen : Colors.red,
     ));
     if (err == null) widget.onSaved();
+  }
+
+  // ── Edition des packs de recharge ─────────────────────────────
+  Widget _packsEditor() {
+    return Column(
+      children: [
+        for (int i = 0; i < _packs.length; i++)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _packField(
+                    label: 'Montant (\$)',
+                    value: _packs[i].amount,
+                    onChanged: (v) => setState(() =>
+                        _packs[i] = TopUpPackConfig(
+                            amount: v, bonus: _packs[i].bonus)),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _packField(
+                    label: 'Bonus (\$)',
+                    value: _packs[i].bonus,
+                    onChanged: (v) => setState(() =>
+                        _packs[i] = TopUpPackConfig(
+                            amount: _packs[i].amount, bonus: v)),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                SizedBox(
+                  width: 62,
+                  child: Text(
+                    '= ${_packs[i].totalLabel}',
+                    style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.primaryGreen),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Supprimer ce pack',
+                  icon: const Icon(Icons.delete_outline_rounded,
+                      size: 20, color: Colors.redAccent),
+                  onPressed: _packs.length <= 1
+                      ? null
+                      : () => setState(() => _packs.removeAt(i)),
+                ),
+              ],
+            ),
+          ),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _packs = [
+                      ..._packs,
+                      const TopUpPackConfig(amount: 1),
+                    ]),
+                icon: const Icon(Icons.add_rounded, size: 18),
+                label: const Text('Ajouter un pack'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.primaryGreen,
+                  side: const BorderSide(color: AppColors.primaryGreen),
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(10)),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: TextButton.icon(
+                onPressed: () =>
+                    setState(() => _packs = List.of(kDefaultTopUpPacks)),
+                icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                label: const Text('Valeurs par défaut'),
+                style: TextButton.styleFrom(
+                    foregroundColor: AppColors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _packField({
+    required String label,
+    required double value,
+    required ValueChanged<double> onChanged,
+  }) {
+    return TextFormField(
+      initialValue: value % 1 == 0
+          ? value.toInt().toString()
+          : value.toStringAsFixed(2),
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: label,
+        isDense: true,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border:
+            OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+      style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
+      onChanged: (t) {
+        final v = double.tryParse(t.trim().replaceAll(',', '.'));
+        if (v != null && v >= 0) onChanged(v);
+      },
+    );
   }
 
   @override
@@ -780,6 +929,18 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
           _field(_airtelCtrl, 'Airtel Money',
               Icons.account_balance_wallet_outlined,
               type: TextInputType.phone),
+          const SizedBox(height: 24),
+          const Text('Packs de recharge et bonus',
+              style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 6),
+          const Text(
+            'Montants proposés aux membres pour recharger leur compte. '
+            'Le bonus est un montant offert en plus : un pack de 10 \$ '
+            'avec 1 \$ de bonus crédite 11 \$.',
+            style: TextStyle(fontSize: 11.5, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          _packsEditor(),
           const SizedBox(height: 24),
           const Text('Contact de l\'équipe Tic-Tac',
               style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),

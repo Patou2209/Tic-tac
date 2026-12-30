@@ -26,7 +26,7 @@ class _WalletScreenState extends State<WalletScreen> {
   AppSettings? _settings;
   double _balance = 0;
   List<TopUpRequest> _history = [];
-  TopUpPack? _pack;
+  TopUpPackConfig? _pack;
   String _method = '';
   bool _loading = true;
   bool _busy = false;
@@ -280,8 +280,8 @@ class _WalletScreenState extends State<WalletScreen> {
       mainAxisSpacing: 10,
       crossAxisSpacing: 10,
       childAspectRatio: 1.15,
-      children: kTopUpPacks.map((p) {
-        final sel = _pack?.amountUsd == p.amountUsd;
+      children: (_settings?.topUpPacks ?? kDefaultTopUpPacks).map((p) {
+        final sel = _pack?.amount == p.amount;
         return InkWell(
           borderRadius: BorderRadius.circular(14),
           onTap: () => setState(() {
@@ -311,7 +311,7 @@ class _WalletScreenState extends State<WalletScreen> {
                         sel ? AppColors.primaryGreen : AppColors.textPrimary,
                   ),
                 ),
-                if (p.bonusUsd > 0) ...[
+                if (p.bonus > 0) ...[
                   const SizedBox(height: 4),
                   Container(
                     padding: const EdgeInsets.symmetric(

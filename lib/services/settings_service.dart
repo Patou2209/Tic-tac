@@ -3,6 +3,59 @@ import 'package:flutter/foundation.dart';
 
 /// Paramètres globaux de l'application, configurables depuis le
 /// dashboard admin. Stockés dans Firestore : settings/app.
+/// Un pack de recharge : montant payé par l'utilisateur et bonus offert.
+class TopUpPackConfig {
+  final double amount;
+  final double bonus;
+
+  const TopUpPackConfig({required this.amount, this.bonus = 0});
+
+  double get total => amount + bonus;
+
+  static String _money(double v) =>
+      v % 1 == 0 ? v.toInt().toString() : v.toStringAsFixed(2);
+
+  String get label => '${_money(amount)} \$';
+  String get bonusLabel => bonus <= 0 ? '' : '+ ${_money(bonus)} \$ offert';
+  String get totalLabel => '${_money(total)} \$';
+
+  Map<String, dynamic> toMap() => {'amount': amount, 'bonus': bonus};
+
+  static TopUpPackConfig? fromMap(dynamic v) {
+    if (v is! Map) return null;
+    final a = v['amount'];
+    if (a is! num || a <= 0) return null;
+    final b = v['bonus'];
+    return TopUpPackConfig(
+      amount: a.toDouble(),
+      bonus: b is num && b > 0 ? b.toDouble() : 0,
+    );
+  }
+
+  /// Lit la liste stockée dans Firestore ; retombe sur les packs par
+  /// défaut si rien n'a encore été configuré.
+  static List<TopUpPackConfig> listFrom(dynamic raw) {
+    if (raw is! List) return kDefaultTopUpPacks;
+    final list = raw
+        .map(TopUpPackConfig.fromMap)
+        .whereType<TopUpPackConfig>()
+        .toList();
+    if (list.isEmpty) return kDefaultTopUpPacks;
+    list.sort((a, b) => a.amount.compareTo(b.amount));
+    return list;
+  }
+}
+
+/// Packs proposés tant que l'administrateur n'a rien personnalisé.
+const List<TopUpPackConfig> kDefaultTopUpPacks = [
+  TopUpPackConfig(amount: 2),
+  TopUpPackConfig(amount: 5),
+  TopUpPackConfig(amount: 10, bonus: 1),
+  TopUpPackConfig(amount: 20, bonus: 3),
+  TopUpPackConfig(amount: 50, bonus: 10),
+  TopUpPackConfig(amount: 100, bonus: 25),
+];
+
 class AppSettings {
   final double adPriceFc;
   final double adPriceUsd;
@@ -31,6 +84,10 @@ class AppSettings {
   /// Délai de défilement automatique entre deux publicités (secondes).
   final int promotionsRotationSeconds;
 
+  /// Packs de recharge du portefeuille, configurés par l'administrateur.
+  /// Chaque entrée : `montant` payé et `bonus` offert, en dollars.
+  final List<TopUpPackConfig> topUpPacks;
+
   const AppSettings({
     this.adPriceFc = 5000,
     this.adPriceUsd = 2,
@@ -48,6 +105,7 @@ class AppSettings {
     this.promoFreeAds = false,
     this.promotionsEnabled = true,
     this.promotionsRotationSeconds = 6,
+    this.topUpPacks = kDefaultTopUpPacks,
   });
 
   factory AppSettings.fromMap(Map<String, dynamic> data) {
@@ -71,6 +129,7 @@ class AppSettings {
       promotionsEnabled: (data['promotions_enabled'] as bool?) ?? true,
       promotionsRotationSeconds:
           toI(data['promotions_rotation_seconds'], 6),
+      topUpPacks: TopUpPackConfig.listFrom(data['topup_packs']),
     );
   }
 
@@ -91,6 +150,7 @@ class AppSettings {
         'promo_free_ads': promoFreeAds,
         'promotions_enabled': promotionsEnabled,
         'promotions_rotation_seconds': promotionsRotationSeconds,
+        'topup_packs': topUpPacks.map((p) => p.toMap()).toList(),
       };
 
   String get priceDisplay {

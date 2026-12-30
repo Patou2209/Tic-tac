@@ -2,36 +2,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
 
-/// Pack de recharge proposé à l'utilisateur.
-class TopUpPack {
-  final double amountUsd;
-
-  /// Bonus éventuel offert sur les gros montants (en dollars).
-  final double bonusUsd;
-
-  const TopUpPack(this.amountUsd, {this.bonusUsd = 0});
-
-  double get totalUsd => amountUsd + bonusUsd;
-
-  String get label => amountUsd % 1 == 0
-      ? '${amountUsd.toInt()} \$'
-      : '${amountUsd.toStringAsFixed(2)} \$';
-
-  String get bonusLabel =>
-      bonusUsd <= 0 ? '' : '+ ${bonusUsd.toStringAsFixed(bonusUsd % 1 == 0 ? 0 : 2)} \$ offert';
-}
-
-/// Packs disponibles. Plus le montant est élevé, plus le bonus est
-/// avantageux : cela encourage les recharges groupées et limite le
-/// nombre d'opérations Mobile Money à valider.
-const List<TopUpPack> kTopUpPacks = [
-  TopUpPack(2),
-  TopUpPack(5),
-  TopUpPack(10, bonusUsd: 1),
-  TopUpPack(20, bonusUsd: 3),
-  TopUpPack(50, bonusUsd: 10),
-  TopUpPack(100, bonusUsd: 25),
-];
+import 'notifications_service.dart';
+import 'settings_service.dart';
 
 /// Statuts d'une demande de recharge.
 class TopUpStatus {
@@ -97,6 +69,10 @@ class WalletService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
+
+  /// Montant lisible : « 20 \$ » plutôt que « 20.0 ».
+  static String _money(double v) =>
+      v % 1 == 0 ? '${v.toInt()} \$' : '${v.toStringAsFixed(2)} \$';
 
   DocumentReference<Map<String, dynamic>>? _userRef() {
     final uid = _uid;
@@ -168,14 +144,14 @@ class WalletService {
   }
 
   /// Crée une demande de recharge et renvoie son identifiant.
-  Future<String?> createTopUp(TopUpPack pack) async {
+  Future<String?> createTopUp(TopUpPackConfig pack) async {
     final uid = _uid;
     if (uid == null) return null;
     try {
       final doc = await _db.collection('topups').add({
         'user_id': uid,
-        'amount_usd': pack.amountUsd,
-        'credited_usd': pack.totalUsd,
+        'amount_usd': pack.amount,
+        'credited_usd': pack.total,
         'status': TopUpStatus.pending,
         'method': '',
         'payer_number': '',
@@ -271,6 +247,15 @@ class WalletService {
         'status': TopUpStatus.approved,
         'approved_at': FieldValue.serverTimestamp(),
       });
+
+      // L'utilisateur est informe, avec son nouveau solde.
+      final userDoc = await _db.collection('users').doc(uid).get();
+      final solde = (userDoc.data()?['wallet_usd'] as num?)?.toDouble() ?? 0;
+      await NotificationsService.instance.notifyTopUpApproved(
+        userId: uid,
+        montant: _money(montant),
+        solde: _money(solde),
+      );
       return null;
     } catch (e) {
       return 'Validation impossible : $e';
@@ -280,11 +265,24 @@ class WalletService {
   /// Refuse une recharge, avec un motif facultatif.
   Future<String?> rejectTopUp(String topUpId, {String reason = ''}) async {
     try {
-      await _db.collection('topups').doc(topUpId).update({
+      final ref = _db.collection('topups').doc(topUpId);
+      final doc = await ref.get();
+      final m = doc.data() ?? {};
+      await ref.update({
         'status': TopUpStatus.rejected,
         'reject_reason': reason,
         'rejected_at': FieldValue.serverTimestamp(),
       });
+
+      final uid = (m['user_id'] as String?) ?? '';
+      final montant = (m['credited_usd'] as num?)?.toDouble() ?? 0;
+      if (uid.isNotEmpty) {
+        await NotificationsService.instance.notifyTopUpRejected(
+          userId: uid,
+          montant: _money(montant),
+          reason: reason,
+        );
+      }
       return null;
     } catch (e) {
       return 'Refus impossible : $e';

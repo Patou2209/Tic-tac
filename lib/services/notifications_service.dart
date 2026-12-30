@@ -164,6 +164,42 @@ class NotificationsService {
             '« Mes annonces ». Notre équipe reste à votre disposition.',
       );
 
+  /// (Admin) Informe l'utilisateur que sa recharge a été créditée.
+  Future<void> notifyTopUpApproved({
+    required String userId,
+    required String montant,
+    required String solde,
+  }) =>
+      _create(
+        userId: userId,
+        adId: '',
+        type: 'topup_approved',
+        title: 'Recharge créditée',
+        body: 'Votre recharge de $montant a bien été créditée sur votre '
+            'compte Tic-Tac. Votre solde est désormais de $solde. '
+            'Vous pouvez publier vos annonces sans attendre. '
+            'Merci de votre confiance.',
+      );
+
+  /// (Admin) Informe l'utilisateur que sa recharge n'a pas été validée.
+  Future<void> notifyTopUpRejected({
+    required String userId,
+    required String montant,
+    String reason = '',
+  }) =>
+      _create(
+        userId: userId,
+        adId: '',
+        type: 'topup_rejected',
+        title: 'Recharge non confirmée',
+        body: 'Nous n\'avons pas pu vérifier votre recharge de $montant.'
+            '${reason.isNotEmpty ? ' Motif : $reason.' : ''} '
+            'Aucun montant n\'a été débité de votre compte Tic-Tac. '
+            'Vérifiez la référence de votre transaction puis déclarez-la '
+            'à nouveau depuis « Recharger mon compte ». '
+            'Notre équipe reste à votre disposition.',
+      );
+
   Future<void> _create({
     required String userId,
     required String adId,
