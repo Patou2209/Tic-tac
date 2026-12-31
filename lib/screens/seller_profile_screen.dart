@@ -75,8 +75,18 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
     if (created is Timestamp) {
       final d = created.toDate();
       const months = [
-        'janvier', 'février', 'mars', 'avril', 'mai', 'juin',
-        'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'
+        'janvier',
+        'février',
+        'mars',
+        'avril',
+        'mai',
+        'juin',
+        'juillet',
+        'août',
+        'septembre',
+        'octobre',
+        'novembre',
+        'décembre'
       ];
       return '${months[d.month - 1]} ${d.year}';
     }
@@ -101,8 +111,7 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
         backgroundColor: AppColors.primaryGreen,
         foregroundColor: Colors.white,
         title: Text(_isRecruiter ? 'Profil du recruteur' : 'Profil du vendeur',
-            style:
-                const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
       ),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
@@ -265,8 +274,7 @@ class _SellerProfileScreenState extends State<SellerProfileScreen> {
                               onTap: () => Navigator.push(
                                 context,
                                 MaterialPageRoute(
-                                    builder: (_) =>
-                                        DetailScreen(ad: _ads[i])),
+                                    builder: (_) => DetailScreen(ad: _ads[i])),
                               ),
                             ),
                           ),

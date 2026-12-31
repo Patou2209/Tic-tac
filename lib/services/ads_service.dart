@@ -61,8 +61,8 @@ class AdsService {
     // directe des photos déjà chargées.
     final all = await fetchAll();
     final wanted = dataUris.toSet();
-    return all.any((a) =>
-        a.id != excludeAdId && a.photos.any((p) => wanted.contains(p)));
+    return all.any(
+        (a) => a.id != excludeAdId && a.photos.any((p) => wanted.contains(p)));
   }
 
   /// Renouvelle une annonce expirée pour la durée de validité
@@ -72,8 +72,8 @@ class AdsService {
     try {
       final days = (await SettingsService.instance.fetch()).adValidityDays;
       await _db.collection('ads').doc(adId).update({
-        'expires_at': Timestamp.fromDate(
-            DateTime.now().add(Duration(days: days))),
+        'expires_at':
+            Timestamp.fromDate(DateTime.now().add(Duration(days: days))),
         'status': AdStatus.active,
         if (needsPayment) 'payment_status': AdPayment.pending,
       });
@@ -203,10 +203,8 @@ class AdsService {
   /// Annonces d'un utilisateur (tous statuts confondus)
   Future<List<AdModel>> fetchByUser(String userId) async {
     try {
-      final snap = await _db
-          .collection('ads')
-          .where('user_id', isEqualTo: userId)
-          .get();
+      final snap =
+          await _db.collection('ads').where('user_id', isEqualTo: userId).get();
       final ads = snap.docs
           .map((d) => _fromFirestore(d.id, d.data()))
           .whereType<AdModel>()
@@ -231,8 +229,9 @@ class AdsService {
       final matchCity = city == null ||
           city.isEmpty ||
           city == 'Toutes les villes' ||
-          a.location.toLowerCase().contains(
-              city.toLowerCase().split(' (').first);
+          a.location
+              .toLowerCase()
+              .contains(city.toLowerCase().split(' (').first);
       return matchText && matchCity;
     }).toList();
   }
@@ -250,6 +249,27 @@ class AdsService {
   }
 
   /// Supprime définitivement une annonce
+  /// Met une annonce en ligne après un règlement sur le solde.
+  ///
+  /// Étape distincte de la création : l'annonce n'est déclarée payée
+  /// qu'une fois le débit réellement encaissé, jamais avant.
+  Future<String?> markPaidFromWallet(String adId) async {
+    if (adId.isEmpty) return 'Annonce introuvable.';
+    try {
+      await _db.collection('ads').doc(adId).update({
+        'payment_status': AdPayment.approved,
+        'payment_method': 'wallet',
+        'payment_approved_at': FieldValue.serverTimestamp(),
+        'online_at': FieldValue.serverTimestamp(),
+      });
+      _cache = null;
+      return null;
+    } catch (e) {
+      if (kDebugMode) debugPrint('markPaidFromWallet: $e');
+      return 'Mise en ligne impossible.';
+    }
+  }
+
   /// Durée au-delà de laquelle une annonce jamais réglée est abandonnée.
   static const Duration kUnpaidAdLifetime = Duration(hours: 24);
 
@@ -420,8 +440,7 @@ class AdsService {
         description: (data['description'] as String?) ?? '',
         sellerPhone: (data['seller_phone'] as String?) ?? '',
         paymentMethod: (data['payment_method'] as String?) ?? '',
-        paymentPayerNumber:
-            (data['payment_payer_number'] as String?) ?? '',
+        paymentPayerNumber: (data['payment_payer_number'] as String?) ?? '',
         paymentReference: (data['payment_reference'] as String?) ?? '',
         createdAt: created,
         userId: (data['user_id'] as String?) ?? '',
@@ -430,8 +449,7 @@ class AdsService {
         expiresAt: data['expires_at'] is Timestamp
             ? (data['expires_at'] as Timestamp).toDate()
             : created.add(const Duration(days: kAdValidityDays)),
-        paymentStatus:
-            (data['payment_status'] as String?) ?? AdPayment.free,
+        paymentStatus: (data['payment_status'] as String?) ?? AdPayment.free,
         condition: (data['condition'] as String?) ?? '',
         jobType: (data['job_type'] as String?) ?? '',
         positionsCount: (data['positions_count'] is num)
@@ -440,7 +458,8 @@ class AdsService {
         salaryMax: (data['salary_max'] is num)
             ? (data['salary_max'] as num).toDouble()
             : null,
-        quantity: (data['quantity'] is num) ? (data['quantity'] as num).toInt() : 1,
+        quantity:
+            (data['quantity'] is num) ? (data['quantity'] as num).toInt() : 1,
       );
     } catch (e) {
       if (kDebugMode) debugPrint('AdsService parse error for $id: $e');

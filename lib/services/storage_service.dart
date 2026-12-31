@@ -81,8 +81,7 @@ class StorageService {
 
   /// Empreinte SHA-256 d'une photo, utilisée pour détecter les doublons
   /// entre annonces. Identique au calcul fait avant l'envoi.
-  static String hashOf(Uint8List bytes) =>
-      sha256.convert(bytes).toString();
+  static String hashOf(Uint8List bytes) => sha256.convert(bytes).toString();
 
   /// Vrai si la valeur stockée est une ancienne photo base64.
   static bool isLegacyDataUri(String value) => value.startsWith('data:');

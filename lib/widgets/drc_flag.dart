@@ -25,7 +25,8 @@ class DrcFlag extends StatelessWidget {
       height: height,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(borderRadius),
-        border: Border.all(color: Colors.black.withValues(alpha: 0.12), width: 0.5),
+        border:
+            Border.all(color: Colors.black.withValues(alpha: 0.12), width: 0.5),
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(borderRadius),

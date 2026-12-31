@@ -307,15 +307,14 @@ class _WalletScreenState extends State<WalletScreen> {
                   style: TextStyle(
                     fontSize: 19,
                     fontWeight: FontWeight.w900,
-                    color:
-                        sel ? AppColors.primaryGreen : AppColors.textPrimary,
+                    color: sel ? AppColors.primaryGreen : AppColors.textPrimary,
                   ),
                 ),
                 if (p.bonus > 0) ...[
                   const SizedBox(height: 4),
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 7, vertical: 2),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                     decoration: BoxDecoration(
                       color: AppColors.accentOrange.withValues(alpha: 0.12),
                       borderRadius: BorderRadius.circular(20),
@@ -509,9 +508,7 @@ class _WalletScreenState extends State<WalletScreen> {
             ),
             child: Text(label,
                 style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w800,
-                    color: color)),
+                    fontSize: 11, fontWeight: FontWeight.w800, color: color)),
           ),
         ],
       ),
@@ -523,8 +520,8 @@ class _WalletScreenState extends State<WalletScreen> {
         decoration: BoxDecoration(
           color: AppColors.accentOrange.withValues(alpha: 0.07),
           borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-              color: AppColors.accentOrange.withValues(alpha: 0.3)),
+          border:
+              Border.all(color: AppColors.accentOrange.withValues(alpha: 0.3)),
         ),
         child: Text(msg,
             style: const TextStyle(

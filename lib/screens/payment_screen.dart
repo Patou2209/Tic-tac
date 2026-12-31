@@ -168,8 +168,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
       context: context,
       barrierDismissible: false,
       builder: (_) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -185,8 +184,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
             ),
             const SizedBox(height: 16),
             const Text('Paiement déclaré',
-                style:
-                    TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
             const SizedBox(height: 10),
             const Text(
               'Merci ! Notre équipe vérifie votre paiement. '
@@ -194,9 +192,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
               'généralement sous quelques heures.',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  fontSize: 13.5,
-                  height: 1.45,
-                  color: AppColors.textSecondary),
+                  fontSize: 13.5, height: 1.45, color: AppColors.textSecondary),
             ),
           ],
         ),
@@ -282,8 +278,7 @@ class _PaymentScreenState extends State<PaymentScreen> {
         children: [
           Row(
             children: [
-              const Icon(Icons.campaign_rounded,
-                  color: Colors.white, size: 19),
+              const Icon(Icons.campaign_rounded, color: Colors.white, size: 19),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(widget.adTitle,
@@ -511,8 +506,8 @@ class _PaymentScreenState extends State<PaymentScreen> {
           TextField(
             controller: _refCtrl,
             textCapitalization: TextCapitalization.characters,
-            decoration: _dec('Ex : CI250118.1432.A12345',
-                Icons.receipt_long_outlined),
+            decoration:
+                _dec('Ex : CI250118.1432.A12345', Icons.receipt_long_outlined),
           ),
           const SizedBox(height: 8),
           const Text(

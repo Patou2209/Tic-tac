@@ -41,8 +41,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     });
     try {
       // Requête simple (sans orderBy) : aucun index composite nécessaire.
-      final snap =
-          await FirebaseFirestore.instance.collection('users').get();
+      final snap = await FirebaseFirestore.instance.collection('users').get();
       final rows = snap.docs.map((d) {
         final m = d.data();
         return _UserRow(
@@ -162,8 +161,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: 'Rechercher un nom ou un numéro',
-              hintStyle: const TextStyle(
-                  fontSize: 13.5, color: AppColors.textLight),
+              hintStyle:
+                  const TextStyle(fontSize: 13.5, color: AppColors.textLight),
               prefixIcon: const Icon(Icons.search_rounded,
                   size: 20, color: AppColors.textLight),
               suffixIcon: _query.isEmpty

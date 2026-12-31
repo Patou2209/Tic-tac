@@ -42,7 +42,8 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
       child: Row(
         children: [
           const SizedBox(width: 10),
-          Icon(Icons.search, color: Colors.white.withValues(alpha: 0.8), size: 18),
+          Icon(Icons.search,
+              color: Colors.white.withValues(alpha: 0.8), size: 18),
           const SizedBox(width: 6),
           Expanded(
             child: TextField(
@@ -91,7 +92,9 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
             child: Row(
               children: [
                 const SizedBox(width: 10),
-                Icon(Icons.search, color: AppColors.primaryGreen.withValues(alpha: 0.8), size: 22),
+                Icon(Icons.search,
+                    color: AppColors.primaryGreen.withValues(alpha: 0.8),
+                    size: 22),
                 const SizedBox(width: 8),
                 Expanded(
                   child: TextField(
@@ -101,7 +104,8 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
                     onChanged: (_) => setState(() {}),
                     decoration: const InputDecoration(
                       hintText: 'Que cherchez-vous ?',
-                      hintStyle: TextStyle(color: AppColors.textLight, fontSize: 15),
+                      hintStyle:
+                          TextStyle(color: AppColors.textLight, fontSize: 15),
                       border: InputBorder.none,
                       enabledBorder: InputBorder.none,
                       focusedBorder: InputBorder.none,
@@ -120,7 +124,8 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
                     onTap: () => setState(() => _controller.clear()),
                     child: const Padding(
                       padding: EdgeInsets.symmetric(horizontal: 8),
-                      child: Icon(Icons.close, size: 18, color: AppColors.textLight),
+                      child: Icon(Icons.close,
+                          size: 18, color: AppColors.textLight),
                     ),
                   ),
               ],
@@ -133,7 +138,8 @@ class _TicTacSearchBarState extends State<TicTacSearchBar> {
           Row(
             children: [
               const SizedBox(width: 14),
-              const Icon(Icons.location_on, color: AppColors.primaryGreen, size: 18),
+              const Icon(Icons.location_on,
+                  color: AppColors.primaryGreen, size: 18),
               const SizedBox(width: 6),
               Expanded(
                 child: DropdownButtonHideUnderline(

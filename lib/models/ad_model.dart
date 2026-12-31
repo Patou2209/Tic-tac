@@ -90,7 +90,8 @@ class AdModel {
   final String jobType; // '' | 'presentiel' | 'distance' | 'hybride' (Emploi)
   final int positionsCount; // nombre de postes (Emploi)
   final double? salaryMax; // salaire max (Emploi, plage: price = min)
-  final int quantity; // quantite disponible (Electronique, Maison & Jardin, Bureaux)
+  final int
+      quantity; // quantite disponible (Electronique, Maison & Jardin, Bureaux)
 
   AdModel({
     required this.id,
@@ -200,9 +201,9 @@ class AdModel {
     if (price != null) {
       // Format: 1.500.000 FC  ou  1.500 \$
       final formatted = price!.toInt().toString().replaceAllMapped(
-        RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
-        (m) => '${m[1]}.',
-      );
+            RegExp(r'(\d{1,3})(?=(\d{3})+(?!\d))'),
+            (m) => '${m[1]}.',
+          );
       return currency == 'USD' ? '$formatted \$' : '$formatted FC';
     }
     return 'Prix non précisé';
@@ -227,12 +228,21 @@ class CategoryModel {
 
 // ─── Villes RDC ────────────────────────────────────────────────────────────────
 const String kDefaultCountry = 'RD Congo';
-const String kDefaultCity    = 'Kinshasa';
+const String kDefaultCity = 'Kinshasa';
 
 const List<Map<String, dynamic>> rdcProvinces = [
   {
     'province': 'Kinshasa',
-    'villes': ['Kinshasa', 'Ngaliema', 'Gombe', 'Limete', 'Ndjili', 'Kasa-Vubu', 'Barumbu', 'Masina'],
+    'villes': [
+      'Kinshasa',
+      'Ngaliema',
+      'Gombe',
+      'Limete',
+      'Ndjili',
+      'Kasa-Vubu',
+      'Barumbu',
+      'Masina'
+    ],
   },
   {
     'province': 'Kongo-Central',
@@ -417,21 +427,85 @@ const List<String> rdcCities = [
 // ─── Catégories ────────────────────────────────────────────────────────────────
 final List<CategoryModel> sampleCategories = [
   // Ordre d'affichage voulu : les categories les plus consultees en tete.
-  const CategoryModel(id: 'property',    name: 'Immobilier',       icon: Icons.home_work,         count: 2180,  colorValue: 0xFF6A1B9A),
-  const CategoryModel(id: 'auto',        name: 'Véhicules',        icon: Icons.directions_car,    count: 3240,  colorValue: 0xFF1565C0),
-  const CategoryModel(id: 'electronics', name: 'Électronique',     icon: Icons.devices,           count: 4870,  colorValue: 0xFF1B5E20),
-  const CategoryModel(id: 'jobs',        name: 'Emploi',           icon: Icons.work_outline,      count: 1560,  colorValue: 0xFF00838F),
-  const CategoryModel(id: 'services',    name: 'Services',         icon: Icons.handyman,          count: 2780,  colorValue: 0xFF37474F),
-  const CategoryModel(id: 'home',        name: 'Maison & Jardin',  icon: Icons.chair_outlined,    count: 2130,  colorValue: 0xFFE65100),
-  const CategoryModel(id: 'fashion',     name: 'Mode',             icon: Icons.checkroom,         count: 3200,  colorValue: 0xFFAD1457),
-  const CategoryModel(id: 'appliances',  name: 'Électroménager',   icon: Icons.kitchen_outlined,  count: 0,     colorValue: 0xFF00695C),
-  const CategoryModel(id: 'office',      name: 'Bureaux',          icon: Icons.business_center,   count: 0,     colorValue: 0xFF283593),
-  const CategoryModel(id: 'baby',        name: 'Bébé & Enfant',    icon: Icons.child_care,        count: 870,   colorValue: 0xFF0277BD),
-  const CategoryModel(id: 'sports',      name: 'Sports & Loisirs', icon: Icons.sports_soccer,     count: 980,   colorValue: 0xFF558B2F),
-  const CategoryModel(id: 'pets',        name: 'Animaux',          icon: Icons.pets,              count: 640,   colorValue: 0xFF4E342E),
-  const CategoryModel(id: 'others',      name: 'Autres',           icon: Icons.category_outlined, count: 0,     colorValue: 0xFF5D4037),
+  const CategoryModel(
+      id: 'property',
+      name: 'Immobilier',
+      icon: Icons.home_work,
+      count: 2180,
+      colorValue: 0xFF6A1B9A),
+  const CategoryModel(
+      id: 'auto',
+      name: 'Véhicules',
+      icon: Icons.directions_car,
+      count: 3240,
+      colorValue: 0xFF1565C0),
+  const CategoryModel(
+      id: 'electronics',
+      name: 'Électronique',
+      icon: Icons.devices,
+      count: 4870,
+      colorValue: 0xFF1B5E20),
+  const CategoryModel(
+      id: 'jobs',
+      name: 'Emploi',
+      icon: Icons.work_outline,
+      count: 1560,
+      colorValue: 0xFF00838F),
+  const CategoryModel(
+      id: 'services',
+      name: 'Services',
+      icon: Icons.handyman,
+      count: 2780,
+      colorValue: 0xFF37474F),
+  const CategoryModel(
+      id: 'home',
+      name: 'Maison & Jardin',
+      icon: Icons.chair_outlined,
+      count: 2130,
+      colorValue: 0xFFE65100),
+  const CategoryModel(
+      id: 'fashion',
+      name: 'Mode',
+      icon: Icons.checkroom,
+      count: 3200,
+      colorValue: 0xFFAD1457),
+  const CategoryModel(
+      id: 'appliances',
+      name: 'Électroménager',
+      icon: Icons.kitchen_outlined,
+      count: 0,
+      colorValue: 0xFF00695C),
+  const CategoryModel(
+      id: 'office',
+      name: 'Bureaux',
+      icon: Icons.business_center,
+      count: 0,
+      colorValue: 0xFF283593),
+  const CategoryModel(
+      id: 'baby',
+      name: 'Bébé & Enfant',
+      icon: Icons.child_care,
+      count: 870,
+      colorValue: 0xFF0277BD),
+  const CategoryModel(
+      id: 'sports',
+      name: 'Sports & Loisirs',
+      icon: Icons.sports_soccer,
+      count: 980,
+      colorValue: 0xFF558B2F),
+  const CategoryModel(
+      id: 'pets',
+      name: 'Animaux',
+      icon: Icons.pets,
+      count: 640,
+      colorValue: 0xFF4E342E),
+  const CategoryModel(
+      id: 'others',
+      name: 'Autres',
+      icon: Icons.category_outlined,
+      count: 0,
+      colorValue: 0xFF5D4037),
 ];
 
 // Les jeux d'annonces de démonstration ont été retirés : l'application
 // n'affiche que les annonces réelles publiées par les utilisateurs.
-

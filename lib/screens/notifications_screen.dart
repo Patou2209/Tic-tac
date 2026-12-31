@@ -114,8 +114,8 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             color: Colors.redAccent.withValues(alpha: 0.12),
             borderRadius: BorderRadius.circular(14),
           ),
-          child: const Icon(Icons.delete_outline_rounded,
-              color: Colors.redAccent),
+          child:
+              const Icon(Icons.delete_outline_rounded, color: Colors.redAccent),
         ),
         onDismissed: (_) => _delete(n),
         child: _tile(n),

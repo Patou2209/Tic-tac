@@ -6,6 +6,7 @@ import '../services/auth_service.dart';
 import '../services/settings_service.dart';
 import '../services/wallet_service.dart';
 import 'admin_payments_tab.dart';
+import 'admin_stats_tab.dart';
 import 'admin_topups_tab.dart';
 import 'admin_users_screen.dart';
 import '../theme/app_theme.dart';
@@ -46,7 +47,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
   @override
   void initState() {
     super.initState();
-    _tabs = TabController(length: 6, vsync: this);
+    _tabs = TabController(length: 7, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -73,9 +74,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         _ads = results[0] as List<AdModel>;
         _usersCount = results[1] as int;
         _pendingTopUps = (results[2] as List).length;
-        _pendingPayments = _ads
-            .where((a) => a.paymentStatus == AdPayment.reviewing)
-            .length;
+        _pendingPayments =
+            _ads.where((a) => a.paymentStatus == AdPayment.reviewing).length;
         _loading = false;
       });
     } catch (e) {
@@ -113,6 +113,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
           labelStyle:
               const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
           tabs: [
+            const Tab(text: 'Synthèse'),
             const Tab(text: 'Annonces'),
             Tab(
               child: Row(
@@ -178,6 +179,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                 : TabBarView(
                     controller: _tabs,
                     children: [
+                      AdminStatsTab(ads: _ads),
                       _adsTab(),
                       AdminPaymentsTab(onChanged: _load),
                       AdminTopUpsTab(onChanged: _load),
@@ -242,14 +244,15 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                   onTap: () => setState(() => _statusFilter =
                       _statusFilter == 'online' ? 'all' : 'online')),
               const SizedBox(width: 10),
-              _statCard('Expirées', '$expired', Icons.timer_off_rounded,
-                  Colors.red,
+              _statCard(
+                  'Expirées', '$expired', Icons.timer_off_rounded, Colors.red,
                   selected: _statusFilter == 'expired',
                   onTap: () => setState(() => _statusFilter =
                       _statusFilter == 'expired' ? 'all' : 'expired')),
               const SizedBox(width: 10),
-              _statCard('Users', '$_usersCount', Icons.group_rounded,
-                  Colors.indigo, onTap: () async {
+              _statCard(
+                  'Users', '$_usersCount', Icons.group_rounded, Colors.indigo,
+                  onTap: () async {
                 await Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminUsersScreen()));
                 if (mounted) _load();
@@ -265,8 +268,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             textInputAction: TextInputAction.search,
             decoration: InputDecoration(
               hintText: 'Rechercher (titre, vendeur, catégorie, ville...)',
-              hintStyle: const TextStyle(
-                  fontSize: 13, color: AppColors.textLight),
+              hintStyle:
+                  const TextStyle(fontSize: 13, color: AppColors.textLight),
               prefixIcon: const Icon(Icons.search_rounded, size: 21),
               suffixIcon: _query.isNotEmpty
                   ? IconButton(
@@ -280,8 +283,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               isDense: true,
               filled: true,
               fillColor: Colors.white,
-              contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 12, vertical: 11),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
                 borderSide: const BorderSide(color: AppColors.inputBorder),
@@ -292,8 +295,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(12),
-                borderSide: const BorderSide(
-                    color: AppColors.primaryGreen, width: 1.6),
+                borderSide:
+                    const BorderSide(color: AppColors.primaryGreen, width: 1.6),
               ),
             ),
           ),
@@ -335,8 +338,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                       _query.isNotEmpty
                           ? 'Aucune annonce ne correspond à « $_query ».'
                           : 'Aucune annonce pour ce filtre.',
-                      style: const TextStyle(
-                          color: AppColors.textSecondary))),
+                      style: const TextStyle(color: AppColors.textSecondary))),
             )
           else
             ...filtered.map(_adminAdTile),
@@ -368,9 +370,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               const SizedBox(height: 5),
               Text(value,
                   style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: color)),
+                      fontSize: 18, fontWeight: FontWeight.w800, color: color)),
               Text(label,
                   style: const TextStyle(
                       fontSize: 11, color: AppColors.textSecondary)),
@@ -403,14 +403,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
         border: Border.all(color: AppColors.divider),
       ),
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        onTap: () => Navigator.push(context,
-            MaterialPageRoute(builder: (_) => DetailScreen(ad: ad))),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        onTap: () => Navigator.push(
+            context, MaterialPageRoute(builder: (_) => DetailScreen(ad: ad))),
         leading: ClipRRect(
           borderRadius: BorderRadius.circular(8),
-          child: SizedBox(
-              width: 54, height: 54, child: AdImage(ad.imageUrl)),
+          child: SizedBox(width: 54, height: 54, child: AdImage(ad.imageUrl)),
         ),
         title: Text(ad.title,
             maxLines: 1,
@@ -427,8 +425,8 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             Row(
               children: [
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 7, vertical: 2),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                   decoration: BoxDecoration(
                     color: stateColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -440,10 +438,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
                           color: stateColor)),
                 ),
                 const SizedBox(width: 6),
-                Text(
-                    ad.isExpired
-                        ? 'expirée'
-                        : '${ad.daysLeft}j restants',
+                Text(ad.isExpired ? 'expirée' : '${ad.daysLeft}j restants',
                     style: const TextStyle(
                         fontSize: 10.5, color: AppColors.textLight)),
               ],
@@ -459,15 +454,12 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
               value: ad.isTopAd ? 'unfeature' : 'feature',
               child: Row(children: [
                 Icon(
-                    ad.isTopAd
-                        ? Icons.star_border_rounded
-                        : Icons.star_rounded,
+                    ad.isTopAd ? Icons.star_border_rounded : Icons.star_rounded,
                     size: 18,
                     color: AppColors.badgeTopAd),
                 const SizedBox(width: 8),
-                Text(ad.isTopAd
-                    ? 'Retirer de la vedette'
-                    : 'Mettre en vedette'),
+                Text(
+                    ad.isTopAd ? 'Retirer de la vedette' : 'Mettre en vedette'),
               ]),
             ),
             if (ad.isExpired)
@@ -503,8 +495,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen>
             const PopupMenuItem(
               value: 'delete',
               child: Row(children: [
-                Icon(Icons.delete_forever_rounded,
-                    size: 18, color: Colors.red),
+                Icon(Icons.delete_forever_rounded, size: 18, color: Colors.red),
                 SizedBox(width: 8),
                 Text('Supprimer définitivement'),
               ]),
@@ -667,7 +658,10 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     final period = posInt(_periodCtrl, min: 1);
     final quota = posInt(_quotaCtrl);
     final welcome = posInt(_welcomeCtrl);
-    if (validity == null || period == null || quota == null || welcome == null) {
+    if (validity == null ||
+        period == null ||
+        quota == null ||
+        welcome == null) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
         content: Text('Vérifiez les nombres saisis : durée et période '
             '≥ 1 jour, quotas ≥ 0.'),
@@ -679,10 +673,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     // Les valeurs non éditées ici (publicités…) sont conservées.
     final c = await SettingsService.instance.fetch(forceRefresh: true);
     final settings = AppSettings(
-      adPriceFc:
-          double.tryParse(_priceFcCtrl.text.trim()) ?? c.adPriceFc,
-      adPriceUsd:
-          double.tryParse(_priceUsdCtrl.text.trim()) ?? c.adPriceUsd,
+      adPriceFc: double.tryParse(_priceFcCtrl.text.trim()) ?? c.adPriceFc,
+      adPriceUsd: double.tryParse(_priceUsdCtrl.text.trim()) ?? c.adPriceUsd,
       freeAdsPerMonth: quota,
       welcomeFreeAds: welcome,
       freeAdsPeriodDays: period,
@@ -722,9 +714,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
                   child: _packField(
                     label: 'Montant (\$)',
                     value: _packs[i].amount,
-                    onChanged: (v) => setState(() =>
-                        _packs[i] = TopUpPackConfig(
-                            amount: v, bonus: _packs[i].bonus)),
+                    onChanged: (v) => setState(() => _packs[i] =
+                        TopUpPackConfig(amount: v, bonus: _packs[i].bonus)),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -732,9 +723,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
                   child: _packField(
                     label: 'Bonus (\$)',
                     value: _packs[i].bonus,
-                    onChanged: (v) => setState(() =>
-                        _packs[i] = TopUpPackConfig(
-                            amount: _packs[i].amount, bonus: v)),
+                    onChanged: (v) => setState(() => _packs[i] =
+                        TopUpPackConfig(amount: _packs[i].amount, bonus: v)),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -800,17 +790,15 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
     required ValueChanged<double> onChanged,
   }) {
     return TextFormField(
-      initialValue: value % 1 == 0
-          ? value.toInt().toString()
-          : value.toStringAsFixed(2),
+      initialValue:
+          value % 1 == 0 ? value.toInt().toString() : value.toStringAsFixed(2),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       decoration: InputDecoration(
         labelText: label,
         isDense: true,
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        border:
-            OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
       ),
       style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700),
       onChanged: (t) {
@@ -850,7 +838,9 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 10),
-          _field(_welcomeCtrl, 'Annonces offertes à l\'inscription (1re période)',
+          _field(
+              _welcomeCtrl,
+              'Annonces offertes à l\'inscription (1re période)',
               Icons.celebration_rounded),
           const SizedBox(height: 12),
           Row(
@@ -897,14 +887,14 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
           Row(
             children: [
               Expanded(
-                child: _field(_priceFcCtrl, 'Prix en FC',
-                    Icons.payments_outlined,
+                child: _field(
+                    _priceFcCtrl, 'Prix en FC', Icons.payments_outlined,
                     type: TextInputType.number),
               ),
               const SizedBox(width: 10),
               Expanded(
-                child: _field(_priceUsdCtrl, 'Prix en \$',
-                    Icons.attach_money_rounded,
+                child: _field(
+                    _priceUsdCtrl, 'Prix en \$', Icons.attach_money_rounded,
                     type: TextInputType.number),
               ),
             ],
@@ -955,8 +945,8 @@ class _AdminSettingsTabState extends State<AdminSettingsTab> {
               Icons.chat_outlined,
               type: TextInputType.phone),
           const SizedBox(height: 12),
-          _field(_contactAddrCtrl, 'Adresse physique',
-              Icons.location_on_outlined,
+          _field(
+              _contactAddrCtrl, 'Adresse physique', Icons.location_on_outlined,
               type: TextInputType.text),
           const SizedBox(height: 26),
           SizedBox(
@@ -1115,21 +1105,18 @@ class _AdminManagementTabState extends State<AdminManagementTab> {
                 : AppColors.divider),
       ),
       child: ListTile(
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
         leading: CircleAvatar(
-          backgroundColor: (isInitial
-                  ? AppColors.accentOrange
-                  : AppColors.primaryGreen)
-              .withValues(alpha: 0.12),
+          backgroundColor:
+              (isInitial ? AppColors.accentOrange : AppColors.primaryGreen)
+                  .withValues(alpha: 0.12),
           child: Icon(
               isInitial
                   ? Icons.shield_rounded
                   : Icons.admin_panel_settings_rounded,
               size: 20,
-              color: isInitial
-                  ? AppColors.accentOrange
-                  : AppColors.primaryGreen),
+              color:
+                  isInitial ? AppColors.accentOrange : AppColors.primaryGreen),
         ),
         title: Row(
           children: [
@@ -1143,8 +1130,7 @@ class _AdminManagementTabState extends State<AdminManagementTab> {
             if (isInitial) ...[
               const SizedBox(width: 6),
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: AppColors.accentOrange,
                   borderRadius: BorderRadius.circular(6),
@@ -1159,19 +1145,19 @@ class _AdminManagementTabState extends State<AdminManagementTab> {
             if (isMe) ...[
               const SizedBox(width: 6),
               const Text('(vous)',
-                  style: TextStyle(
-                      fontSize: 11, color: AppColors.textSecondary)),
+                  style:
+                      TextStyle(fontSize: 11, color: AppColors.textSecondary)),
             ],
           ],
         ),
-        subtitle: Text(
-            [phone, email].where((v) => v.isNotEmpty).join('\n'),
+        subtitle: Text([phone, email].where((v) => v.isNotEmpty).join('\n'),
             style: const TextStyle(fontSize: 11.5)),
         isThreeLine: phone.isNotEmpty && email.isNotEmpty,
         trailing: PopupMenuButton<String>(
           icon: const Icon(Icons.more_vert_rounded,
               color: AppColors.textSecondary),
-          onSelected: (v) => v == 'edit' ? _openEditSheet(a) : _confirmDelete(a),
+          onSelected: (v) =>
+              v == 'edit' ? _openEditSheet(a) : _confirmDelete(a),
           itemBuilder: (_) => [
             const PopupMenuItem(
               value: 'edit',
@@ -1230,8 +1216,7 @@ class _AdminManagementTabState extends State<AdminManagementTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Supprimer cet administrateur ?'),
         content: Text('« ${a['name'] ?? a['email']} » perdra ses droits '
             'd\'administration. Son compte redeviendra un compte '
@@ -1242,8 +1227,8 @@ class _AdminManagementTabState extends State<AdminManagementTab> {
               child: const Text('Annuler')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Supprimer',
-                  style: TextStyle(color: Colors.red))),
+              child:
+                  const Text('Supprimer', style: TextStyle(color: Colors.red))),
         ],
       ),
     );
@@ -1349,73 +1334,74 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
       child: SafeArea(
         top: false,
         child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Center(
-              child: Container(
-                width: 42,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppColors.divider,
-                  borderRadius: BorderRadius.circular(2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.divider,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            const SizedBox(height: 16),
-            Text(
-                _isEdit
-                    ? 'Modifier l\'administrateur'
-                    : 'Nouvel administrateur',
-                style: const TextStyle(
-                    fontSize: 17, fontWeight: FontWeight.w800)),
-            const SizedBox(height: 4),
-            Text(
-                _isEdit
-                    ? 'Modifiez le nom ou le téléphone.'
-                    : 'Entrez le numéro de téléphone d\'un compte existant : '
-                        'il recevra tous les droits d\'administration. La '
-                        'personne doit s\'être connectée au moins une fois.',
-                style: const TextStyle(
-                    fontSize: 12.5, color: AppColors.textSecondary)),
-            const SizedBox(height: 16),
-            if (_isEdit) ...[
-              _input(_nameCtrl, 'Nom complet', Icons.person_outline_rounded),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
+              Text(
+                  _isEdit
+                      ? 'Modifier l\'administrateur'
+                      : 'Nouvel administrateur',
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              Text(
+                  _isEdit
+                      ? 'Modifiez le nom ou le téléphone.'
+                      : 'Entrez le numéro de téléphone d\'un compte existant : '
+                          'il recevra tous les droits d\'administration. La '
+                          'personne doit s\'être connectée au moins une fois.',
+                  style: const TextStyle(
+                      fontSize: 12.5, color: AppColors.textSecondary)),
+              const SizedBox(height: 16),
+              if (_isEdit) ...[
+                _input(_nameCtrl, 'Nom complet', Icons.person_outline_rounded),
+                const SizedBox(height: 12),
+              ],
+              _input(
+                  _phoneCtrl,
+                  _isEdit
+                      ? 'Téléphone de contact'
+                      : 'Numéro de téléphone (ex : 0812345678)',
+                  Icons.phone_outlined,
+                  type: TextInputType.phone),
+              const SizedBox(height: 18),
+              SizedBox(
+                width: double.infinity,
+                height: 50,
+                child: ElevatedButton(
+                  onPressed: _busy ? null : _submit,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppColors.primaryGreen,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
+                  ),
+                  child: _busy
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2, color: Colors.white))
+                      : Text(
+                          _isEdit ? 'Enregistrer' : 'Ajouter l\'administrateur',
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w800)),
+                ),
+              ),
             ],
-            _input(
-                _phoneCtrl,
-                _isEdit
-                    ? 'Téléphone de contact'
-                    : 'Numéro de téléphone (ex : 0812345678)',
-                Icons.phone_outlined,
-                type: TextInputType.phone),
-            const SizedBox(height: 18),
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _busy ? null : _submit,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppColors.primaryGreen,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12)),
-                ),
-                child: _busy
-                    ? const SizedBox(
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2, color: Colors.white))
-                    : Text(_isEdit ? 'Enregistrer' : 'Ajouter l\'administrateur',
-                        style: const TextStyle(
-                            fontSize: 15, fontWeight: FontWeight.w800)),
-              ),
-            ),
-          ],
-        ),
+          ),
         ),
       ),
     );
@@ -1429,8 +1415,7 @@ class _AdminFormSheetState extends State<_AdminFormSheet> {
         decoration: InputDecoration(
           labelText: label,
           prefixIcon: Icon(icon, size: 20),
-          border:
-              OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+          border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
         ),
       );
 }

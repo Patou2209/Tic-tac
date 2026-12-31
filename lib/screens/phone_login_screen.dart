@@ -539,8 +539,7 @@ class _PhoneLoginScreenState extends State<PhoneLoginScreen> {
                     letterSpacing: 0.2,
                     color: AppColors.primaryGreen)),
             style: TextButton.styleFrom(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
               ),

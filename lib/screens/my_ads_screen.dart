@@ -71,13 +71,12 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 16, 20, 4),
               child: Text('Changer le statut',
-                  style: TextStyle(
-                      fontSize: 16, fontWeight: FontWeight.w800)),
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             ),
             _statusTile(ctx, AdStatus.active, 'Actif — visible par tous',
                 Icons.check_circle_outline_rounded, AppColors.primaryGreen),
-            _statusTile(ctx, AdStatus.sold, 'Vendu',
-                Icons.sell_outlined, Colors.blueGrey),
+            _statusTile(ctx, AdStatus.sold, 'Vendu', Icons.sell_outlined,
+                Colors.blueGrey),
             _statusTile(ctx, AdStatus.occupied, 'Occupé / Réservé',
                 Icons.lock_clock_outlined, AppColors.accentOrange),
             _statusTile(ctx, AdStatus.unavailable, 'Indisponible',
@@ -104,8 +103,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     return ListTile(
       leading: Icon(icon, color: color),
       title: Text(label,
-          style:
-              const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
       onTap: () => Navigator.of(ctx).pop(value),
     );
   }
@@ -114,8 +112,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
     final confirm = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Supprimer l\'annonce ?',
             style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
         content: Text(
@@ -197,10 +194,8 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                         onRefresh: _load,
                         color: AppColors.primaryGreen,
                         child: ListView.separated(
-                          physics:
-                              const AlwaysScrollableScrollPhysics(),
-                          padding:
-                              const EdgeInsets.fromLTRB(16, 14, 16, 24),
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(16, 14, 16, 24),
                           itemCount: _ads.length,
                           separatorBuilder: (context, index) =>
                               const SizedBox(height: 12),
@@ -284,27 +279,24 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                           child: Text(ad.timeAgo,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                  fontSize: 11,
-                                  color: AppColors.textLight)),
+                                  fontSize: 11, color: AppColors.textLight)),
                         ),
                       ]),
                       const SizedBox(height: 5),
                       // ── Expiration ──
                       Row(children: [
                         if (ad.paymentStatus == AdPayment.pending)
-                          _miniBadge('Paiement requis',
-                              AppColors.accentOrange,
+                          _miniBadge('Paiement requis', AppColors.accentOrange,
                               Icons.payments_outlined)
                         else if (ad.paymentStatus == AdPayment.reviewing)
                           _miniBadge('En validation', Colors.blue,
                               Icons.hourglass_top_rounded)
                         else if (ad.isExpired)
-                          _miniBadge('Expirée', Colors.red,
-                              Icons.timer_off_rounded)
+                          _miniBadge(
+                              'Expirée', Colors.red, Icons.timer_off_rounded)
                         else
                           _miniBadge('${ad.daysLeft}j restants',
-                              AppColors.textSecondary,
-                              Icons.schedule_rounded),
+                              AppColors.textSecondary, Icons.schedule_rounded),
                       ]),
                     ],
                   ),
@@ -328,8 +320,8 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
               _actionBtn(Icons.edit_outlined, 'Modifier',
                   AppColors.textSecondary, () => _edit(ad)),
               _vDivider(),
-              _actionBtn(Icons.delete_outline_rounded, 'Supprimer',
-                  Colors.red, () => _delete(ad)),
+              _actionBtn(Icons.delete_outline_rounded, 'Supprimer', Colors.red,
+                  () => _delete(ad)),
             ],
           ),
         ],
@@ -353,9 +345,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: color)),
+                      fontSize: 10, fontWeight: FontWeight.w700, color: color)),
             ),
           ],
         ),
@@ -465,9 +455,7 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
               const SizedBox(width: 6),
               Text(label,
                   style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      color: color)),
+                      fontSize: 12, fontWeight: FontWeight.w700, color: color)),
             ],
           ),
         ),
@@ -493,14 +481,12 @@ class _MyAdsScreenState extends State<MyAdsScreen> {
             ),
             const SizedBox(height: 18),
             const Text('Aucune annonce publiée',
-                style: TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w800)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             const Text(
                 'Publiez votre première annonce avec le bouton « Publier » de l\'accueil.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 13, color: AppColors.textSecondary)),
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
           ],
         ),
       ),

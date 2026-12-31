@@ -191,10 +191,8 @@ class WalletService {
     final uid = _uid;
     if (uid == null) return [];
     try {
-      final snap = await _db
-          .collection('topups')
-          .where('user_id', isEqualTo: uid)
-          .get();
+      final snap =
+          await _db.collection('topups').where('user_id', isEqualTo: uid).get();
       final list = snap.docs
           .map((d) => TopUpRequest.fromDoc(d.id, d.data()))
           .whereType<TopUpRequest>()
@@ -225,6 +223,24 @@ class WalletService {
     } catch (e) {
       if (kDebugMode) debugPrint('WalletService.pendingTopUps: $e');
       return [];
+    }
+  }
+
+  /// Montant total déjà crédité aux membres (recharges validées).
+  Future<double> totalCredited() async {
+    try {
+      final snap = await _db
+          .collection('topups')
+          .where('status', isEqualTo: TopUpStatus.approved)
+          .get();
+      var total = 0.0;
+      for (final d in snap.docs) {
+        total += (d.data()['credited_usd'] as num?)?.toDouble() ?? 0;
+      }
+      return total;
+    } catch (e) {
+      if (kDebugMode) debugPrint('WalletService.totalCredited: $e');
+      return 0;
     }
   }
 

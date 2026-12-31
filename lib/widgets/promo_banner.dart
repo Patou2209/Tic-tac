@@ -53,8 +53,8 @@ class PromoBannerState extends State<PromoBanner> {
     setState(() {
       _promos = promos;
       _index = 0;
-      _rotation = Duration(
-          seconds: settings.promotionsRotationSeconds.clamp(3, 60));
+      _rotation =
+          Duration(seconds: settings.promotionsRotationSeconds.clamp(3, 60));
     });
     if (_page.hasClients) _page.jumpToPage(0);
     _restartTimer();
@@ -67,8 +67,7 @@ class PromoBannerState extends State<PromoBanner> {
       if (!mounted || !_page.hasClients) return;
       final next = (_index + 1) % _promos.length;
       _page.animateToPage(next,
-          duration: const Duration(milliseconds: 500),
-          curve: Curves.easeInOut);
+          duration: const Duration(milliseconds: 500), curve: Curves.easeInOut);
     });
   }
 

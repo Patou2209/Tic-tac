@@ -22,7 +22,7 @@ service cloud.firestore {
 
     // Champs d'une annonce réservés aux administrateurs.
     function adProtectedFields() {
-      return ['user_id', 'is_top_ad', 'is_verified', 'payment_approved_at'];
+      return ['user_id', 'is_top_ad', 'is_verified'];
     }
 
     // ─── Utilisateurs ─────────────────────────────────────────
@@ -73,14 +73,31 @@ service cloud.firestore {
       // Le propriétaire modifie / renouvelle son annonce et déclare son
       // paiement, sans pouvoir valider lui-même un paiement ni se mettre
       // en vedette.
+      // Cas courant : modification de l'annonce ou declaration d'un
+      // paiement Mobile Money, sans jamais valider soi-meme ce paiement.
       allow update: if signedIn()
         && resource.data.user_id == request.auth.uid
         && !request.resource.data.diff(resource.data).affectedKeys()
               .hasAny(adProtectedFields())
+        && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['payment_approved_at'])
         && (request.resource.data.get('payment_status', 'free')
               == resource.data.get('payment_status', 'free')
             || request.resource.data.get('payment_status', 'free')
               in ['pending', 'reviewing']);
+
+      // Reglement sur le solde du portefeuille : l'annonce passe de
+      // 'pending' a 'approved' en un seul geste, et seuls les champs de
+      // mise en ligne sont touches. Le debit correspondant est controle
+      // par la regle du portefeuille (le solde ne peut que diminuer).
+      allow update: if signedIn()
+        && resource.data.user_id == request.auth.uid
+        && resource.data.get('payment_status', 'free') == 'pending'
+        && request.resource.data.payment_status == 'approved'
+        && request.resource.data.payment_method == 'wallet'
+        && request.resource.data.diff(resource.data).affectedKeys()
+             .hasOnly(['payment_status', 'payment_method',
+                       'payment_approved_at', 'online_at']);
 
       allow delete: if signedIn() && resource.data.user_id == request.auth.uid;
 

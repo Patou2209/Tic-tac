@@ -36,10 +36,8 @@ class TopUpPackConfig {
   /// défaut si rien n'a encore été configuré.
   static List<TopUpPackConfig> listFrom(dynamic raw) {
     if (raw is! List) return kDefaultTopUpPacks;
-    final list = raw
-        .map(TopUpPackConfig.fromMap)
-        .whereType<TopUpPackConfig>()
-        .toList();
+    final list =
+        raw.map(TopUpPackConfig.fromMap).whereType<TopUpPackConfig>().toList();
     if (list.isEmpty) return kDefaultTopUpPacks;
     list.sort((a, b) => a.amount.compareTo(b.amount));
     return list;
@@ -59,6 +57,7 @@ const List<TopUpPackConfig> kDefaultTopUpPacks = [
 class AppSettings {
   final double adPriceFc;
   final double adPriceUsd;
+
   /// Annonces gratuites accordées à chaque période (après la 1re).
   final int freeAdsPerMonth;
 
@@ -127,8 +126,7 @@ class AppSettings {
       contactAddress: (data['contact_address'] as String?) ?? '',
       promoFreeAds: (data['promo_free_ads'] as bool?) ?? false,
       promotionsEnabled: (data['promotions_enabled'] as bool?) ?? true,
-      promotionsRotationSeconds:
-          toI(data['promotions_rotation_seconds'], 6),
+      promotionsRotationSeconds: toI(data['promotions_rotation_seconds'], 6),
       topUpPacks: TopUpPackConfig.listFrom(data['topup_packs']),
     );
   }

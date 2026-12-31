@@ -28,10 +28,8 @@ class AdminService {
   /// Liste des administrateurs (role == 'admin').
   Future<List<Map<String, dynamic>>> fetchAdmins() async {
     try {
-      final snap = await _db
-          .collection('users')
-          .where('role', isEqualTo: 'admin')
-          .get();
+      final snap =
+          await _db.collection('users').where('role', isEqualTo: 'admin').get();
       final list = snap.docs.map((d) {
         final data = d.data();
         data['uid'] = d.id;
@@ -98,8 +96,7 @@ class AdminService {
   }
 
   /// Modifie le nom / téléphone d'un administrateur.
-  Future<String?> updateAdmin(String uid,
-      {String? name, String? phone}) async {
+  Future<String?> updateAdmin(String uid, {String? name, String? phone}) async {
     try {
       final data = <String, dynamic>{};
       if (name != null && name.trim().isNotEmpty) data['name'] = name.trim();

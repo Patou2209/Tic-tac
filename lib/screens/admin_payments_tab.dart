@@ -69,8 +69,7 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
   List<AdModel> get _pending =>
       _all.where((a) => a.paymentStatus == AdPayment.pending).toList();
 
-  List<AdModel> get _shown =>
-      _filter == 'reviewing' ? _reviewing : _pending;
+  List<AdModel> get _shown => _filter == 'reviewing' ? _reviewing : _pending;
 
   void _snack(String msg, bool ok) {
     if (!mounted) return;
@@ -86,8 +85,11 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
     final err = await AdsService.instance.approvePayment(ad.id);
     if (!mounted) return;
     setState(() => _workingId = null);
-    _snack(err ?? 'Paiement validé — l\'annonce est en ligne et '
-        'l\'annonceur a été notifié.', err == null);
+    _snack(
+        err ??
+            'Paiement validé — l\'annonce est en ligne et '
+                'l\'annonceur a été notifié.',
+        err == null);
     if (err == null) {
       await _load();
       widget.onChanged?.call();
@@ -121,8 +123,8 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
                 hintStyle: const TextStyle(fontSize: 12.5),
                 isDense: true,
                 counterText: '',
-                border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10)),
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
               ),
             ),
           ],
@@ -145,12 +147,10 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
     reasonCtrl.dispose();
     if (ok != true) return;
     setState(() => _workingId = ad.id);
-    final err =
-        await AdsService.instance.rejectPayment(ad.id, reason: reason);
+    final err = await AdsService.instance.rejectPayment(ad.id, reason: reason);
     if (!mounted) return;
     setState(() => _workingId = null);
-    _snack(err ?? 'Paiement refusé — l\'annonceur a été notifié.',
-        err == null);
+    _snack(err ?? 'Paiement refusé — l\'annonceur a été notifié.', err == null);
     if (err == null) {
       await _load();
       widget.onChanged?.call();
@@ -356,18 +356,15 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 11.5,
-                              color: AppColors.textSecondary)),
+                              fontSize: 11.5, color: AppColors.textSecondary)),
                     ],
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 7, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
-                    color: reviewing
-                        ? AppColors.accentOrange
-                        : Colors.blueGrey,
+                    color: reviewing ? AppColors.accentOrange : Colors.blueGrey,
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: Text(reviewing ? 'À VALIDER' : 'IMPAYÉE',
@@ -387,14 +384,14 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
                 children: [
                   _row(Icons.account_balance_wallet_outlined, 'Opérateur',
                       _methodLabel(ad.paymentMethod)),
-                  _row(Icons.phone_android_rounded, 'Payé depuis',
+                  _row(
+                      Icons.phone_android_rounded,
+                      'Payé depuis',
                       ad.paymentPayerNumber.isEmpty
                           ? '—'
                           : ad.paymentPayerNumber),
                   _row(Icons.receipt_long_rounded, 'Référence',
-                      ad.paymentReference.isEmpty
-                          ? '—'
-                          : ad.paymentReference,
+                      ad.paymentReference.isEmpty ? '—' : ad.paymentReference,
                       highlight: true),
                 ],
               ),
@@ -476,8 +473,7 @@ class _AdminPaymentsTabState extends State<AdminPaymentsTab> {
                 overflow: TextOverflow.ellipsis,
                 style: TextStyle(
                     fontSize: highlight ? 13 : 12.5,
-                    fontWeight:
-                        highlight ? FontWeight.w800 : FontWeight.w600,
+                    fontWeight: highlight ? FontWeight.w800 : FontWeight.w600,
                     color: highlight
                         ? AppColors.primaryGreen
                         : AppColors.textPrimary)),

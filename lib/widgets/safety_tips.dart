@@ -4,18 +4,30 @@ import '../theme/app_theme.dart';
 /// Conseils de sécurité (accueil et fiche annonce).
 void showSafetyTips(BuildContext context) {
   const tips = [
-    (Icons.place_outlined,
-        'Rencontrez le vendeur dans un lieu public et fréquenté, de jour.'),
-    (Icons.search_rounded,
-        'Inspectez l\'article avant de payer : état, fonctionnement, papiers.'),
-    (Icons.money_off_rounded,
-        'N\'envoyez jamais d\'argent (Mobile Money ou autre) avant d\'avoir reçu l\'article.'),
-    (Icons.badge_outlined,
-        'Pour un véhicule ou un logement, vérifiez les documents d\'identité et de propriété.'),
-    (Icons.verified_outlined,
-        'Privilégiez les vendeurs certifiés (badge bleu).'),
-    (Icons.report_gmailerrorred_rounded,
-        'Méfiez-vous des prix trop bas et des vendeurs trop pressés : signalez l\'annonce.'),
+    (
+      Icons.place_outlined,
+      'Rencontrez le vendeur dans un lieu public et fréquenté, de jour.'
+    ),
+    (
+      Icons.search_rounded,
+      'Inspectez l\'article avant de payer : état, fonctionnement, papiers.'
+    ),
+    (
+      Icons.money_off_rounded,
+      'N\'envoyez jamais d\'argent (Mobile Money ou autre) avant d\'avoir reçu l\'article.'
+    ),
+    (
+      Icons.badge_outlined,
+      'Pour un véhicule ou un logement, vérifiez les documents d\'identité et de propriété.'
+    ),
+    (
+      Icons.verified_outlined,
+      'Privilégiez les vendeurs certifiés (badge bleu).'
+    ),
+    (
+      Icons.report_gmailerrorred_rounded,
+      'Méfiez-vous des prix trop bas et des vendeurs trop pressés : signalez l\'annonce.'
+    ),
   ];
   showModalBottomSheet(
     context: context,

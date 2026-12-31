@@ -124,9 +124,7 @@ class _AccountScreenState extends State<AccountScreen> {
                               : null,
                           child: _photoBytes == null
                               ? Text(
-                                  name.isNotEmpty
-                                      ? name[0].toUpperCase()
-                                      : '?',
+                                  name.isNotEmpty ? name[0].toUpperCase() : '?',
                                   style: const TextStyle(
                                       fontSize: 26,
                                       fontWeight: FontWeight.w900,
@@ -156,8 +154,7 @@ class _AccountScreenState extends State<AccountScreen> {
                                           horizontal: 7, vertical: 2),
                                       decoration: BoxDecoration(
                                         color: AppColors.accentOrange,
-                                        borderRadius:
-                                            BorderRadius.circular(6),
+                                        borderRadius: BorderRadius.circular(6),
                                       ),
                                       child: const Text('ADMIN',
                                           style: TextStyle(
@@ -236,18 +233,15 @@ class _AccountScreenState extends State<AccountScreen> {
                         onTap: () => Navigator.push(
                             context,
                             MaterialPageRoute(
-                                builder: (_) =>
-                                    const AdminDashboardScreen())),
-                        leading: const Icon(
-                            Icons.admin_panel_settings_rounded,
+                                builder: (_) => const AdminDashboardScreen())),
+                        leading: const Icon(Icons.admin_panel_settings_rounded,
                             color: Colors.white),
                         title: const Text('Administration',
                             style: TextStyle(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 15)),
-                        subtitle: const Text(
-                            'Annonces, publicités, paramètres',
+                        subtitle: const Text('Annonces, publicités, paramètres',
                             style: TextStyle(
                                 color: Colors.white70, fontSize: 11.5)),
                         trailing: const Icon(Icons.chevron_right_rounded,
@@ -343,8 +337,7 @@ class _AccountScreenState extends State<AccountScreen> {
                 final ok = await Navigator.push<bool>(
                   context,
                   MaterialPageRoute(
-                      builder: (_) =>
-                          const PhoneLoginScreen(linkMode: true)),
+                      builder: (_) => const PhoneLoginScreen(linkMode: true)),
                 );
                 if (ok == true && mounted) {
                   ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
@@ -519,11 +512,9 @@ class _AccountScreenState extends State<AccountScreen> {
             child: LinearProgressIndicator(
               value: ratio,
               minHeight: 7,
-              backgroundColor:
-                  AppColors.primaryGreen.withValues(alpha: 0.1),
-              valueColor: AlwaysStoppedAnimation(exhausted
-                  ? AppColors.accentOrange
-                  : AppColors.primaryGreen),
+              backgroundColor: AppColors.primaryGreen.withValues(alpha: 0.1),
+              valueColor: AlwaysStoppedAnimation(
+                  exhausted ? AppColors.accentOrange : AppColors.primaryGreen),
             ),
           ),
           const SizedBox(height: 8),
@@ -577,10 +568,9 @@ class _MenuTile extends StatelessWidget {
                 fontSize: 14.5,
                 fontWeight: FontWeight.w600,
                 color: AppColors.textPrimary)),
-        trailing: const Icon(Icons.chevron_right_rounded,
-            color: AppColors.textLight),
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        trailing:
+            const Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }

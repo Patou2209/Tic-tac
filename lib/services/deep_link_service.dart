@@ -36,8 +36,7 @@ class DeepLinkService {
       final initial = await _appLinks.getInitialLink();
       if (initial != null) {
         // On laisse l'interface se construire avant de naviguer.
-        WidgetsBinding.instance
-            .addPostFrameCallback((_) => _handle(initial));
+        WidgetsBinding.instance.addPostFrameCallback((_) => _handle(initial));
       }
       // Liens reçus pendant que l'application tourne.
       _sub = _appLinks.uriLinkStream.listen(_handle, onError: (_) {});

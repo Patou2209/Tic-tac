@@ -32,11 +32,13 @@ void main() {
     test('une configuration vide ou invalide retombe sur les défauts', () {
       expect(TopUpPackConfig.listFrom(null), kDefaultTopUpPacks);
       expect(TopUpPackConfig.listFrom([]), kDefaultTopUpPacks);
-      expect(TopUpPackConfig.listFrom([
-        {'amount': 0},
-        {'amount': -5},
-        'invalide',
-      ]), kDefaultTopUpPacks);
+      expect(
+          TopUpPackConfig.listFrom([
+            {'amount': 0},
+            {'amount': -5},
+            'invalide',
+          ]),
+          kDefaultTopUpPacks);
     });
 
     test('un bonus négatif est ignoré plutôt que de réduire le crédit', () {

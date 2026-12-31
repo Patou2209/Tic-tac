@@ -135,8 +135,7 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
                       child: Text(ad.location,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textLight)),
+                              fontSize: 11, color: AppColors.textLight)),
                     ),
                   ]),
                 ],
@@ -172,14 +171,11 @@ class _FavoritesScreenState extends State<FavoritesScreen> {
             ),
             const SizedBox(height: 18),
             const Text('Aucun favori',
-                style: TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w800)),
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
-            const Text(
-                'Touchez le cœur sur une annonce pour la retrouver ici.',
+            const Text('Touchez le cœur sur une annonce pour la retrouver ici.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 13, color: AppColors.textSecondary)),
+                style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
           ],
         ),
       ),

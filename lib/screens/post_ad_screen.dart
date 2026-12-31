@@ -141,8 +141,7 @@ class _PostAdScreenState extends State<PostAdScreen>
       SettingsService.instance.fetch().then((s) {
         if (!mounted) return;
         final usd = s.adPriceUsd;
-        setState(() => _prixAnnonce =
-            '${usd % 1 == 0 ? usd.toInt() : usd} \$');
+        setState(() => _prixAnnonce = '${usd % 1 == 0 ? usd.toInt() : usd} \$');
       }).catchError((_) {});
       // Reprise d'une saisie interrompue (retour arrière, fermeture
       // de l'application, passage par Mobile Money...).
@@ -353,6 +352,150 @@ class _PostAdScreenState extends State<PostAdScreen>
     super.dispose();
   }
 
+  // ── Choix de la source : appareil photo ou galerie ────────────
+  Future<void> _choosePhotoSource() async {
+    if (kMaxPhotos - _photos.length <= 0) return;
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Container(
+          decoration: const BoxDecoration(
+            color: Colors.white,
+            borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const SizedBox(height: 12),
+              Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: AppColors.divider,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text('Ajouter une photo',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 4),
+              const Text(
+                'Une photo nette de l\'article attire bien plus d\'acheteurs.',
+                textAlign: TextAlign.center,
+                style:
+                    TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primaryGreen.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.photo_camera_rounded,
+                      color: AppColors.primaryGreen, size: 20),
+                ),
+                title: const Text('Prendre une photo',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                subtitle: const Text('Ouvre l\'appareil photo',
+                    style: TextStyle(fontSize: 12.5)),
+                onTap: () => Navigator.pop(ctx, ImageSource.camera),
+              ),
+              ListTile(
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.accentOrange.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(Icons.photo_library_rounded,
+                      color: AppColors.accentOrange, size: 20),
+                ),
+                title: const Text('Choisir dans la galerie',
+                    style:
+                        TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+                subtitle: const Text('Photos déjà enregistrées',
+                    style: TextStyle(fontSize: 12.5)),
+                onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+              ),
+              const SizedBox(height: 10),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+    if (source == ImageSource.camera) {
+      await _takePhoto();
+    } else {
+      await _pickPhotos();
+    }
+  }
+
+  /// Prise de vue directe depuis l'application.
+  Future<void> _takePhoto() async {
+    if (kMaxPhotos - _photos.length <= 0) return;
+    try {
+      final file = await _picker.pickImage(
+        source: ImageSource.camera,
+        maxWidth: 900,
+        maxHeight: 900,
+        imageQuality: 60,
+      );
+      if (file == null) return;
+      final bytes = await file.readAsBytes();
+      if (!_acceptPhoto(bytes)) return;
+      if (mounted) setState(() => _error = null);
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _error = 'Impossible d\'ouvrir l\'appareil photo. Vérifiez que '
+                'l\'autorisation est accordée dans les réglages du téléphone.');
+      }
+    }
+  }
+
+  /// Ajoute une photo si elle n'est pas déjà présente et pas trop lourde.
+  /// Renvoie `false` et prévient l'utilisateur si elle est écartée.
+  bool _acceptPhoto(Uint8List bytes) {
+    final hash = _hash(bytes);
+    if (_photoHashes.contains(hash)) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cette photo est déjà ajoutée.'),
+            backgroundColor: AppColors.accentOrange,
+          ),
+        );
+      }
+      return false;
+    }
+    if (bytes.lengthInBytes > 220 * 1024) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Photo trop lourde : elle a été ignorée.'),
+            backgroundColor: AppColors.accentOrange,
+          ),
+        );
+      }
+      return false;
+    }
+    setState(() {
+      _photos.add(bytes);
+      _photoHashes.add(hash);
+      _existingPhotoUrls.add('');
+      _dirty = true;
+    });
+    return true;
+  }
+
   // ── Sélection de photos depuis la galerie du téléphone ────────
   Future<void> _pickPhotos() async {
     final remaining = kMaxPhotos - _photos.length;
@@ -405,8 +548,7 @@ class _PostAdScreenState extends State<PostAdScreen>
       if (mounted) setState(() => _error = null);
     } catch (e) {
       if (mounted) {
-        setState(() =>
-            _error = 'Impossible d\'ouvrir la galerie. Réessayez.');
+        setState(() => _error = 'Impossible d\'ouvrir la galerie. Réessayez.');
       }
     }
   }
@@ -475,8 +617,7 @@ class _PostAdScreenState extends State<PostAdScreen>
     // conserve que leur URL publique. Documents légers, chargement
     // rapide et vignette visible lors d'un partage WhatsApp.
     // L'identifiant est réservé avant l'envoi pour ranger les fichiers.
-    final storageAdId =
-        widget.editAd?.id ?? AdsService.instance.newAdId();
+    final storageAdId = widget.editAd?.id ?? AdsService.instance.newAdId();
 
     List<String> photoUris;
     try {
@@ -569,14 +710,22 @@ class _PostAdScreenState extends State<PostAdScreen>
       final quota = await QuotaService.instance.status();
       payantAd = !quota.canPublishFree;
 
-      // Quota epuise : si le portefeuille est suffisamment approvisionne,
-      // l'annonce est reglee immediatement sur le solde et mise en ligne
-      // sans passer par une nouvelle operation Mobile Money.
+      // Quota épuisé : si le portefeuille est suffisamment approvisionné,
+      // l'annonce sera réglée sur le solde et mise en ligne aussitôt.
+      //
+      // ATTENTION : le solde n'est PAS débité ici. On se contente de
+      // vérifier qu'il suffit. Le débit n'intervient qu'APRÈS la
+      // création effective de l'annonce : un échec d'écriture ne doit
+      // jamais faire perdre d'argent à l'utilisateur.
+      double prixAnnonce = 0;
       if (payantAd) {
-        final prix = (await SettingsService.instance.fetch()).adPriceUsd;
-        if (prix > 0 && await WalletService.instance.debit(prix)) {
-          payantAd = false;
-          payeParSolde = true;
+        prixAnnonce = (await SettingsService.instance.fetch()).adPriceUsd;
+        if (prixAnnonce > 0) {
+          final solde = await WalletService.instance.balance();
+          if (solde + 1e-9 >= prixAnnonce) {
+            payantAd = false;
+            payeParSolde = true;
+          }
         }
       }
 
@@ -595,9 +744,10 @@ class _PostAdScreenState extends State<PostAdScreen>
         photos: photoUris,
         photoHashes: List.of(_photoHashes),
         currency: _currency,
-        paymentStatus: payantAd
-            ? AdPayment.pending
-            : (payeParSolde ? AdPayment.approved : AdPayment.free),
+        // L'annonce payée sur le solde naît en attente : elle ne passera
+        // « approuvée » qu'une fois le débit réellement encaissé.
+        paymentStatus:
+            (payantAd || payeParSolde) ? AdPayment.pending : AdPayment.free,
         promoFree: quota.promo,
         condition: condition,
         jobType: jobType,
@@ -605,6 +755,27 @@ class _PostAdScreenState extends State<PostAdScreen>
         salaryMax: salaryMax,
         quantity: quantity,
       );
+
+      // L'annonce existe : on peut débiter, puis la mettre en ligne.
+      // Si le débit échoue (solde consommé entre-temps), l'annonce
+      // bascule simplement en attente de paiement : rien n'est perdu.
+      if (err == null && payeParSolde) {
+        final adId = AdsService.instance.lastPublishedAdId ?? '';
+        final debite = await WalletService.instance.debit(prixAnnonce);
+        if (debite) {
+          final miseEnLigne =
+              await AdsService.instance.markPaidFromWallet(adId);
+          if (miseEnLigne != null) {
+            // Mise en ligne impossible : on rembourse immédiatement.
+            await WalletService.instance.credit(prixAnnonce);
+            payeParSolde = false;
+            payantAd = true;
+          }
+        } else {
+          payeParSolde = false;
+          payantAd = true;
+        }
+      }
 
       // Décompter l'annonce du quota (sauf publication illimitée
       // ou annonce payante, qui ne consomme aucun crédit gratuit).
@@ -677,8 +848,7 @@ class _PostAdScreenState extends State<PostAdScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Row(children: [
-          const Icon(Icons.check_circle_rounded,
-              color: Colors.white, size: 18),
+          const Icon(Icons.check_circle_rounded, color: Colors.white, size: 18),
           const SizedBox(width: 8),
           Expanded(
               child: Text(_isEdit
@@ -712,8 +882,7 @@ class _PostAdScreenState extends State<PostAdScreen>
           onPressed: () => _onPopInvoked(false, null),
         ),
         title: Text(_isEdit ? 'Modifier l\'annonce' : 'Publier une annonce',
-            style: const TextStyle(
-                fontWeight: FontWeight.w800, fontSize: 17)),
+            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
         centerTitle: true,
       ),
       body: SafeArea(
@@ -739,11 +908,9 @@ class _PostAdScreenState extends State<PostAdScreen>
                     .map((c) => DropdownMenuItem(
                         value: c.name,
                         child: Row(children: [
-                          Icon(c.icon,
-                              size: 18, color: Color(c.colorValue)),
+                          Icon(c.icon, size: 18, color: Color(c.colorValue)),
                           const SizedBox(width: 10),
-                          Text(c.name,
-                              style: const TextStyle(fontSize: 14)),
+                          Text(c.name, style: const TextStyle(fontSize: 14)),
                         ])))
                     .toList(),
                 onChanged: (v) => setState(() => _category = v),
@@ -757,8 +924,7 @@ class _PostAdScreenState extends State<PostAdScreen>
                 items: rdcCities
                     .map((v) => DropdownMenuItem(
                         value: v,
-                        child:
-                            Text(v, style: const TextStyle(fontSize: 14))))
+                        child: Text(v, style: const TextStyle(fontSize: 14))))
                     .toList(),
                 onChanged: (v) => setState(() => _city = v ?? kDefaultCity),
               ),
@@ -858,16 +1024,13 @@ class _PostAdScreenState extends State<PostAdScreen>
                   TextField(
                     controller: _salaryMaxCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: _dec(
-                            'Salaire maximum (optionnel) — ex: 120')
-                        .copyWith(
-                            suffixText: _currency == 'USD' ? '\$' : 'FC'),
+                    decoration: _dec('Salaire maximum (optionnel) — ex: 120')
+                        .copyWith(suffixText: _currency == 'USD' ? '\$' : 'FC'),
                   ),
                   const SizedBox(height: 4),
                   const Text(
                     'Astuce : indiquez un minimum et un maximum pour afficher une plage (ex : 100 - 120 \$).',
-                    style: TextStyle(
-                        fontSize: 11, color: AppColors.textLight),
+                    style: TextStyle(fontSize: 11, color: AppColors.textLight),
                   ),
                 ],
               ],
@@ -938,8 +1101,8 @@ class _PostAdScreenState extends State<PostAdScreen>
               if (_error != null)
                 Container(
                   margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
@@ -988,9 +1151,7 @@ class _PostAdScreenState extends State<PostAdScreen>
                           child: CircularProgressIndicator(
                               strokeWidth: 2.2, color: Colors.white))
                       : Icon(
-                          _isEdit
-                              ? Icons.save_rounded
-                              : Icons.publish_rounded,
+                          _isEdit ? Icons.save_rounded : Icons.publish_rounded,
                           size: 20),
                   label: Text(
                       _busy
@@ -1114,7 +1275,7 @@ class _PostAdScreenState extends State<PostAdScreen>
             ),
           if (_photos.length < kMaxPhotos)
             GestureDetector(
-              onTap: _pickPhotos,
+              onTap: _choosePhotoSource,
               child: Container(
                 width: 86,
                 height: 86,
@@ -1156,8 +1317,7 @@ class _PostAdScreenState extends State<PostAdScreen>
 
   InputDecoration _dec(String hint) => InputDecoration(
         hintText: hint,
-        hintStyle:
-            const TextStyle(fontSize: 13.5, color: AppColors.textLight),
+        hintStyle: const TextStyle(fontSize: 13.5, color: AppColors.textLight),
         border: OutlineInputBorder(
             borderRadius: BorderRadius.circular(12),
             borderSide: const BorderSide(color: AppColors.divider)),
@@ -1179,23 +1339,18 @@ class _PostAdScreenState extends State<PostAdScreen>
       child: GestureDetector(
         onTap: () => setState(() => _currency = value),
         child: Container(
-          padding:
-              const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
           decoration: BoxDecoration(
             color: selected
                 ? AppColors.primaryGreen
                 : AppColors.primaryGreen.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(20),
             border: Border.all(
-                color: selected
-                    ? AppColors.primaryGreen
-                    : AppColors.divider),
+                color: selected ? AppColors.primaryGreen : AppColors.divider),
           ),
           child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(
-              value == 'USD'
-                  ? Icons.attach_money_rounded
-                  : Icons.money_rounded,
+              value == 'USD' ? Icons.attach_money_rounded : Icons.money_rounded,
               size: 15,
               color: selected ? Colors.white : AppColors.primaryGreen,
             ),
@@ -1204,9 +1359,7 @@ class _PostAdScreenState extends State<PostAdScreen>
                 style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: selected
-                        ? Colors.white
-                        : AppColors.textSecondary)),
+                    color: selected ? Colors.white : AppColors.textSecondary)),
           ]),
         ),
       ),
@@ -1226,17 +1379,14 @@ class _PostAdScreenState extends State<PostAdScreen>
                 : AppColors.primaryGreen.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-                color: selected
-                    ? AppColors.primaryGreen
-                    : AppColors.divider),
+                color: selected ? AppColors.primaryGreen : AppColors.divider),
           ),
           child: Text(label,
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color:
-                      selected ? Colors.white : AppColors.textSecondary)),
+                  color: selected ? Colors.white : AppColors.textSecondary)),
         ),
       ),
     );
@@ -1255,17 +1405,14 @@ class _PostAdScreenState extends State<PostAdScreen>
                 : AppColors.primaryGreen.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-                color: selected
-                    ? AppColors.primaryGreen
-                    : AppColors.divider),
+                color: selected ? AppColors.primaryGreen : AppColors.divider),
           ),
           child: Text(label,
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color:
-                      selected ? Colors.white : AppColors.textSecondary)),
+                  color: selected ? Colors.white : AppColors.textSecondary)),
         ),
       ),
     );
@@ -1284,17 +1431,14 @@ class _PostAdScreenState extends State<PostAdScreen>
                 : AppColors.primaryGreen.withValues(alpha: 0.06),
             borderRadius: BorderRadius.circular(10),
             border: Border.all(
-                color: selected
-                    ? AppColors.primaryGreen
-                    : AppColors.divider),
+                color: selected ? AppColors.primaryGreen : AppColors.divider),
           ),
           child: Text(label,
               textAlign: TextAlign.center,
               style: TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.w700,
-                  color:
-                      selected ? Colors.white : AppColors.textSecondary)),
+                  color: selected ? Colors.white : AppColors.textSecondary)),
         ),
       ),
     );

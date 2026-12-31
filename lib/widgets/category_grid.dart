@@ -20,7 +20,9 @@ class CategoryGrid extends StatelessWidget {
       itemCount: categories.length,
       itemBuilder: (context, index) => _CategoryItem(
         category: categories[index],
-        onTap: onCategoryTap != null ? () => onCategoryTap!(categories[index]) : null,
+        onTap: onCategoryTap != null
+            ? () => onCategoryTap!(categories[index])
+            : null,
       ),
     );
   }

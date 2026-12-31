@@ -726,53 +726,54 @@ class _ListingScreenState extends State<ListingScreen> {
                   shrinkWrap: true,
                   padding: EdgeInsets.zero,
                   children: [
-              ListTile(
-                leading: Icon(
-                  _selectedCategory == null
-                      ? Icons.radio_button_checked
-                      : Icons.radio_button_unchecked,
-                  color: _selectedCategory == null
-                      ? AppColors.primaryGreen
-                      : AppColors.textLight,
-                  size: 20,
-                ),
-                title: const Text('Toutes les catégories',
-                    style: TextStyle(fontSize: 14.5)),
-                onTap: () {
-                  setState(() => _selectedCategory = null);
-                  Navigator.pop(context);
-                },
-              ),
-              ...sampleCategories.map((cat) {
-                final sel = _selectedCategory == cat.name;
-                return ListTile(
-                  leading: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: Color(cat.colorValue).withValues(alpha: 0.1),
-                      shape: BoxShape.circle,
+                    ListTile(
+                      leading: Icon(
+                        _selectedCategory == null
+                            ? Icons.radio_button_checked
+                            : Icons.radio_button_unchecked,
+                        color: _selectedCategory == null
+                            ? AppColors.primaryGreen
+                            : AppColors.textLight,
+                        size: 20,
+                      ),
+                      title: const Text('Toutes les catégories',
+                          style: TextStyle(fontSize: 14.5)),
+                      onTap: () {
+                        setState(() => _selectedCategory = null);
+                        Navigator.pop(context);
+                      },
                     ),
-                    child:
-                        Icon(cat.icon, color: Color(cat.colorValue), size: 18),
-                  ),
-                  title: Text(cat.name,
-                      style: TextStyle(
-                          fontWeight: sel ? FontWeight.w700 : FontWeight.w500,
-                          color: sel
-                              ? AppColors.primaryGreen
-                              : AppColors.textPrimary,
-                          fontSize: 14.5)),
-                  trailing: sel
-                      ? const Icon(Icons.check_rounded,
-                          color: AppColors.primaryGreen, size: 20)
-                      : null,
-                  onTap: () {
-                    setState(() => _selectedCategory = cat.name);
-                    Navigator.pop(context);
-                  },
-                );
-              }),
+                    ...sampleCategories.map((cat) {
+                      final sel = _selectedCategory == cat.name;
+                      return ListTile(
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: Color(cat.colorValue).withValues(alpha: 0.1),
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(cat.icon,
+                              color: Color(cat.colorValue), size: 18),
+                        ),
+                        title: Text(cat.name,
+                            style: TextStyle(
+                                fontWeight:
+                                    sel ? FontWeight.w700 : FontWeight.w500,
+                                color: sel
+                                    ? AppColors.primaryGreen
+                                    : AppColors.textPrimary,
+                                fontSize: 14.5)),
+                        trailing: sel
+                            ? const Icon(Icons.check_rounded,
+                                color: AppColors.primaryGreen, size: 20)
+                            : null,
+                        onTap: () {
+                          setState(() => _selectedCategory = cat.name);
+                          Navigator.pop(context);
+                        },
+                      );
+                    }),
                   ],
                 ),
               ),
@@ -1111,14 +1112,14 @@ class _FilterSheetState extends State<_FilterSheet> {
                           final sel = _currency == c;
                           return Expanded(
                             child: Padding(
-                              padding: EdgeInsets.only(
-                                  right: c == 'FC' ? 8 : 0),
+                              padding:
+                                  EdgeInsets.only(right: c == 'FC' ? 8 : 0),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(10),
                                 onTap: () => _changeCurrency(c),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                      vertical: 11),
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 11),
                                   alignment: Alignment.center,
                                   decoration: BoxDecoration(
                                     color: sel

@@ -76,8 +76,7 @@ class _AdCardState extends State<AdCard> {
                   top: 5,
                   right: 5,
                   child: GestureDetector(
-                    onTap: () =>
-                        FavoritesService.instance.toggle(widget.ad.id),
+                    onTap: () => FavoritesService.instance.toggle(widget.ad.id),
                     child: Container(
                       padding: const EdgeInsets.all(6),
                       decoration: BoxDecoration(
@@ -160,8 +159,7 @@ class _AdCardState extends State<AdCard> {
                         const SizedBox(width: 3),
                         Text(widget.ad.timeAgo,
                             style: const TextStyle(
-                                fontSize: 11,
-                                color: AppColors.textLight)),
+                                fontSize: 11, color: AppColors.textLight)),
                       ]),
                       const SizedBox.shrink(),
                     ],

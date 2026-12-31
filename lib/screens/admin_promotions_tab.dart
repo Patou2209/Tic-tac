@@ -105,8 +105,8 @@ class _AdminPromotionsTabState extends State<AdminPromotionsTab> {
       ),
     );
     if (saved == true) {
-      _snack(existing == null ? 'Publicité créée.' : 'Publicité modifiée.',
-          true);
+      _snack(
+          existing == null ? 'Publicité créée.' : 'Publicité modifiée.', true);
       _load();
     }
   }
@@ -115,8 +115,7 @@ class _AdminPromotionsTabState extends State<AdminPromotionsTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: const Text('Supprimer cette publicité ?'),
         content: Text('« ${p.title} » ne sera plus affichée.'),
         actions: [
@@ -125,8 +124,8 @@ class _AdminPromotionsTabState extends State<AdminPromotionsTab> {
               child: const Text('Annuler')),
           TextButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Supprimer',
-                  style: TextStyle(color: Colors.red))),
+              child:
+                  const Text('Supprimer', style: TextStyle(color: Colors.red))),
         ],
       ),
     );
@@ -214,7 +213,8 @@ class _AdminPromotionsTabState extends State<AdminPromotionsTab> {
             activeThumbColor: AppColors.primaryGreen,
             title: const Text('Afficher les publicités',
                 style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700)),
-            subtitle: const Text('Désactivez pour masquer toutes les bannières.',
+            subtitle: const Text(
+                'Désactivez pour masquer toutes les bannières.',
                 style:
                     TextStyle(fontSize: 11.5, color: AppColors.textSecondary)),
           ),
@@ -310,7 +310,11 @@ class _AdminPromotionsTabState extends State<AdminPromotionsTab> {
             } else if (v == 'toggle') {
               final err =
                   await PromotionsService.instance.setActive(p.id, !p.active);
-              _snack(err ?? (p.active ? 'Publicité désactivée.' : 'Publicité activée.'),
+              _snack(
+                  err ??
+                      (p.active
+                          ? 'Publicité désactivée.'
+                          : 'Publicité activée.'),
                   err == null);
               if (err == null) _load();
             } else if (v == 'delete') {
@@ -454,7 +458,8 @@ class _PromotionFormSheetState extends State<_PromotionFormSheet> {
       return;
     }
     if (_startsAt != null && _endsAt != null && _endsAt!.isBefore(_startsAt!)) {
-      setState(() => _error = 'La date de fin doit être après la date de début.');
+      setState(
+          () => _error = 'La date de fin doit être après la date de début.');
       return;
     }
     setState(() {
@@ -553,8 +558,7 @@ class _PromotionFormSheetState extends State<_PromotionFormSheet> {
                                 Icon(Icons.add_photo_alternate_outlined,
                                     color: Color(_color), size: 28),
                                 const SizedBox(height: 4),
-                                Text(
-                                    'Image (optionnelle) — format bannière',
+                                Text('Image (optionnelle) — format bannière',
                                     style: TextStyle(
                                         fontSize: 12, color: Color(_color))),
                               ],
@@ -612,7 +616,9 @@ class _PromotionFormSheetState extends State<_PromotionFormSheet> {
               Row(children: [
                 Expanded(
                     child: _dateButton(
-                        'Début', _startsAt, () => _pickDate(true),
+                        'Début',
+                        _startsAt,
+                        () => _pickDate(true),
                         () => setState(() => _startsAt = null))),
                 const SizedBox(width: 10),
                 Expanded(
@@ -669,8 +675,7 @@ class _PromotionFormSheetState extends State<_PromotionFormSheet> {
       onPressed: onPick,
       style: OutlinedButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
       child: Row(children: [
         const Icon(Icons.event_rounded, size: 16),
@@ -683,8 +688,7 @@ class _PromotionFormSheetState extends State<_PromotionFormSheet> {
         ),
         if (value != null)
           InkWell(
-              onTap: onClear,
-              child: const Icon(Icons.close_rounded, size: 16)),
+              onTap: onClear, child: const Icon(Icons.close_rounded, size: 16)),
       ]),
     );
   }
@@ -700,8 +704,7 @@ class _PromotionFormSheetState extends State<_PromotionFormSheet> {
           decoration: InputDecoration(
             labelText: label,
             isDense: true,
-            border:
-                OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+            border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
           ),
         ),
       );

@@ -132,8 +132,7 @@ class _SearchScreenState extends State<SearchScreen> {
                     children: [
                       Expanded(
                         child: Container(
-                          padding:
-                              const EdgeInsets.symmetric(horizontal: 12),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
                           decoration: BoxDecoration(
                             color: AppColors.background,
                             borderRadius: BorderRadius.circular(12),
@@ -146,22 +145,19 @@ class _SearchScreenState extends State<SearchScreen> {
                                   Icons.keyboard_arrow_down_rounded,
                                   size: 20),
                               style: const TextStyle(
-                                  fontSize: 13,
-                                  color: AppColors.textPrimary),
+                                  fontSize: 13, color: AppColors.textPrimary),
                               items: _cityOptions
                                   .map((v) => DropdownMenuItem(
                                       value: v,
                                       child: Row(children: [
-                                        const Icon(
-                                            Icons.location_on_outlined,
+                                        const Icon(Icons.location_on_outlined,
                                             size: 15,
-                                            color:
-                                                AppColors.primaryGreen),
+                                            color: AppColors.primaryGreen),
                                         const SizedBox(width: 6),
                                         Flexible(
                                             child: Text(v,
-                                                overflow: TextOverflow
-                                                    .ellipsis)),
+                                                overflow:
+                                                    TextOverflow.ellipsis)),
                                       ])))
                                   .toList(),
                               onChanged: (v) => setState(
@@ -178,8 +174,7 @@ class _SearchScreenState extends State<SearchScreen> {
                           icon: const Icon(Icons.search_rounded, size: 18),
                           label: const Text('Chercher',
                               style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w700)),
+                                  fontSize: 13, fontWeight: FontWeight.w700)),
                           style: ElevatedButton.styleFrom(
                             backgroundColor: AppColors.accentOrange,
                             foregroundColor: Colors.white,
@@ -207,7 +202,8 @@ class _SearchScreenState extends State<SearchScreen> {
       return const Center(child: CircularProgressIndicator());
     }
     if (!_searched) {
-      return _hintView(Icons.search_rounded,
+      return _hintView(
+          Icons.search_rounded,
           'Tapez un mot-clé puis touchez « Chercher »',
           'Exemple : iPhone, voiture, villa, salon…');
     }
@@ -277,15 +273,13 @@ class _SearchScreenState extends State<SearchScreen> {
                       child: Text('${ad.location} • ${ad.timeAgo}',
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                              fontSize: 11,
-                              color: AppColors.textLight)),
+                              fontSize: 11, color: AppColors.textLight)),
                     ),
                   ]),
                 ],
               ),
             ),
-            const Icon(Icons.chevron_right_rounded,
-                color: AppColors.textLight),
+            const Icon(Icons.chevron_right_rounded, color: AppColors.textLight),
           ],
         ),
       ),
@@ -305,14 +299,13 @@ class _SearchScreenState extends State<SearchScreen> {
                 color: AppColors.primaryGreen.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
-              child:
-                  Icon(icon, size: 46, color: AppColors.primaryGreen),
+              child: Icon(icon, size: 46, color: AppColors.primaryGreen),
             ),
             const SizedBox(height: 18),
             Text(title,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                    fontSize: 16, fontWeight: FontWeight.w800)),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
             const SizedBox(height: 8),
             Text(subtitle,
                 textAlign: TextAlign.center,

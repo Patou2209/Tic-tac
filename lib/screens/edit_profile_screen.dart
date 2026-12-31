@@ -64,8 +64,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         _error = null;
       });
     } catch (_) {
-      setState(
-          () => _error = 'Impossible d\'ouvrir la galerie. Réessayez.');
+      setState(() => _error = 'Impossible d\'ouvrir la galerie. Réessayez.');
     }
   }
 
@@ -105,9 +104,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           : 'data:image/jpeg;base64,${base64Encode(_photoBytes!)}';
     }
     final err = await AuthService.instance.updateProfile(
-        name: name,
-        phone: phone.isEmpty ? null : phone,
-        photo: photoParam);
+        name: name, phone: phone.isEmpty ? null : phone, photo: photoParam);
     if (!mounted) return;
     if (err != null) {
       setState(() {
@@ -176,8 +173,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                           decoration: BoxDecoration(
                             color: AppColors.primaryGreen,
                             shape: BoxShape.circle,
-                            border:
-                                Border.all(color: Colors.white, width: 2),
+                            border: Border.all(color: Colors.white, width: 2),
                           ),
                           child: const Icon(Icons.camera_alt_rounded,
                               size: 16, color: Colors.white),
@@ -228,15 +224,14 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               const SizedBox(height: 8),
               const Text(
                 'Ce numéro est utilisé pour vous contacter sur toutes vos annonces via WhatsApp.',
-                style:
-                    TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
               ),
               const SizedBox(height: 22),
               if (_error != null)
                 Container(
                   margin: const EdgeInsets.only(bottom: 12),
-                  padding: const EdgeInsets.symmetric(
-                      horizontal: 12, vertical: 10),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
                     color: Colors.red.withValues(alpha: 0.08),
                     borderRadius: BorderRadius.circular(10),
